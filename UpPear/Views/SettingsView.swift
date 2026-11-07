@@ -1,60 +1,216 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Bindable var model: UpdateModel
     @Bindable var selfUpdater: SelfUpdater
     @State private var license: String?
+    @State private var showRuleEditor = false
+
     var body: some View {
-        Form {
-            Section("检查更新") {
-                Picker("App Store 优先地区", selection: $model.primaryRegion) {
-                    ForEach([("CN", "中国大陆"), ("US", "美国"), ("HK", "中国香港"), ("JP", "日本"), ("KR", "韩国"), ("SG", "新加坡"), ("GB", "英国"), ("DE", "德国")], id: \.0) { code, title in Text(title).tag(code) }
-                }
-                Toggle("包括 Homebrew 命令行软件包", isOn: $model.includeFormulae)
-                Toggle("包括 Sparkle 预发布版本", isOn: $model.includePreReleases)
-                Toggle("每天自动检查一次", isOn: $model.dailyCheck)
-                Button("按当前设置重新检查") { model.checkNow() }.disabled(model.isChecking || model.isUpgrading)
+        TabView {
+            Form {
+                checkingSection
+                systemSection
+                selfUpdateSection
             }
-            Section("系统") {
-                Toggle("发现新的更新时通知", isOn: Binding(get: { model.notifyNewUpdates }, set: model.setNotifications))
-                Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: model.setLoginEnabled))
+            .formStyle(.grouped)
+            .tabItem { Label("通用", systemImage: "gearshape") }
+
+            Form {
+                scanLocationsSection
+                customRulesSection
+                bulkSection
             }
-            Section("UpPear 自身更新") {
-                Toggle("自动检查 UpPear 更新", isOn: Binding(
-                    get: { selfUpdater.automaticallyChecksForUpdates },
-                    set: selfUpdater.setAutomaticallyChecksForUpdates))
-                if let date = selfUpdater.lastUpdateCheckDate {
-                    Text("上次检查：\(date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                if selfUpdater.isWaitingToRestart {
-                    Label("等待当前升级完成后重启", systemImage: "pause.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Button("检查 UpPear 更新…") { selfUpdater.checkForUpdates() }
-                    .disabled(!selfUpdater.canCheckForUpdates || model.isUpgrading)
-            }
-            Section("关于 UpPear \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.0")") {
-                Text("作者：suchsu")
-                Text("基于 Pearcleaner 5.4.3 的更新代码开发。原作者：Alin Lupascu / alienator88。UpPear 是独立的社区衍生项目。")
-                Link("Pearcleaner 原项目", destination: URL(string: "https://github.com/alienator88/Pearcleaner")!)
-                HStack {
-                    Button("项目许可证") { loadLicense("LICENSE", extension: "md") }
-                    Button("来源声明") { loadLicense("NOTICE", extension: "md") }
-                    Button("第三方许可") { loadLicense("Sparkle-LICENSE", extension: "txt") }
-                }
-                Text("免费、公开源码 · Apache 2.0 + Commons Clause\nSparkle 2.8.0 · MIT").font(.caption).foregroundStyle(.secondary)
-            }
-        }.formStyle(.grouped).padding(12).frame(width: 560, height: 640)
+            .formStyle(.grouped)
+            .tabItem { Label("来源", systemImage: "square.stack.3d.up") }
+
+            Form { aboutSection }
+                .formStyle(.grouped)
+                .tabItem { Label("关于", systemImage: "info.circle") }
+        }
+        .padding(12)
+        .frame(width: 620, height: 650)
+        .sheet(isPresented: $showRuleEditor) { CustomSourceSheet(record: nil, model: model) }
         .sheet(isPresented: Binding(get: { license != nil }, set: { if !$0 { license = nil } })) {
             VStack(spacing: 16) {
-                ScrollView { Text(license ?? "").font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+                ScrollView {
+                    Text(license ?? "").font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Button("完成") { license = nil }.keyboardShortcut(.defaultAction)
             }.padding(24).frame(width: 700, height: 550)
         }
     }
+
+    private var checkingSection: some View {
+        Section("检查更新") {
+            Picker("App Store 优先地区", selection: $model.primaryRegion) {
+                ForEach([("CN", "中国大陆"), ("US", "美国"), ("HK", "中国香港"), ("JP", "日本"),
+                         ("KR", "韩国"), ("SG", "新加坡"), ("GB", "英国"), ("DE", "德国")], id: \.0) { code, title in
+                    Text(title).tag(code)
+                }
+            }
+            Toggle("包括 Homebrew 命令行软件包", isOn: $model.includeFormulae)
+            Toggle("包括 Sparkle 预发布版本", isOn: $model.includePreReleases)
+            Toggle("每天自动检查一次", isOn: $model.dailyCheck)
+            Button("按当前设置重新检查") { model.checkNow() }
+                .disabled(model.isChecking || model.isUpgrading)
+        }
+    }
+
+    private var bulkSection: some View {
+        Section("App Store 刷新") {
+            LabeledContent("辅助功能权限") {
+                HStack {
+                    Text(AppStoreRefresher.isTrusted() ? "已授权" : "未授权")
+                        .foregroundStyle(AppStoreRefresher.isTrusted() ? Color.secondary : Color.orange)
+                    Button("申请权限…") { _ = AppStoreRefresher.isTrusted(prompt: true) }
+                }
+            }
+            Text("自动刷新商店更新页需要辅助功能权限。")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var scanLocationsSection: some View {
+        Section("扫描位置") {
+            LabeledContent("默认位置", value: "/Applications · ~/Applications")
+            ForEach(Array(model.appLocations), id: \.id) { entry in
+                LocationRow(entry: entry,
+                    onToggle: { model.setAppLocationEnabled(entry, enabled: $0) },
+                    onRemove: { model.removeAppLocation(entry) })
+            }
+            HStack {
+                Button("添加应用目录…") { pickLocation(.directory) }
+                Button("添加单个应用…") { pickLocation(.bundle) }
+            }
+        }
+    }
+
+    private var customRulesSection: some View {
+        Section("自定义来源规则") {
+            if model.customRules.isEmpty {
+                Label("暂无自定义规则", systemImage: "tray")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(Array(model.customRules), id: \.id) { rule in
+                CustomRuleRow(rule: rule,
+                    onToggle: { model.setCustomRuleEnabled(rule, enabled: $0) },
+                    onRemove: { model.removeCustomRule(rule) })
+            }
+            Button("添加规则…") { showRuleEditor = true }
+                .accessibilityIdentifier("custom-source-add")
+        }
+    }
+
+    private var systemSection: some View {
+        Section("系统") {
+            Toggle("发现新的更新时通知", isOn: Binding(get: { model.notifyNewUpdates }, set: model.setNotifications))
+            Toggle("登录时启动", isOn: Binding(get: { model.loginEnabled }, set: model.setLoginEnabled))
+        }
+    }
+
+    private var selfUpdateSection: some View {
+        Section("UpPear 自身更新") {
+            Toggle("自动检查 UpPear 更新", isOn: Binding(
+                get: { selfUpdater.automaticallyChecksForUpdates },
+                set: selfUpdater.setAutomaticallyChecksForUpdates))
+            if let date = selfUpdater.lastUpdateCheckDate {
+                Text("上次检查：\(date.formatted(date: .abbreviated, time: .shortened))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if selfUpdater.isWaitingToRestart {
+                Label("等待当前升级完成后重启", systemImage: "pause.circle")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Button("检查 UpPear 更新…") { selfUpdater.checkForUpdates() }
+                .disabled(!selfUpdater.canCheckForUpdates || model.isUpgrading)
+        }
+    }
+
+    private var aboutSection: some View {
+        Section("关于 UpPear \(version)") {
+            Text("作者：suchsu")
+            Text("基于 Pearcleaner 5.4.3 的更新代码开发。原作者：Alin Lupascu / alienator88。UpPear 是独立的社区衍生项目。")
+            Link("Pearcleaner 原项目", destination: URL(string: "https://github.com/alienator88/Pearcleaner")!)
+            HStack {
+                Button("项目许可证") { loadLicense("LICENSE", extension: "md") }
+                Button("来源声明") { loadLicense("NOTICE", extension: "md") }
+                Button("第三方许可") { loadLicense("Sparkle-LICENSE", extension: "txt") }
+            }
+            Text("免费、公开源码 · Apache 2.0 + Commons Clause\nSparkle 2.8.0 · MIT")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
+    }
+
     private func loadLicense(_ name: String, extension ext: String) {
-        if let url = Bundle.main.url(forResource: name, withExtension: ext), let content = try? String(contentsOf: url, encoding: .utf8) { license = content }
+        if let url = Bundle.main.url(forResource: name, withExtension: ext),
+           let content = try? String(contentsOf: url, encoding: .utf8) { license = content }
         else { license = "许可文件无法读取，请查阅随源码分发的许可文件。" }
+    }
+
+    private func pickLocation(_ kind: AppLocationEntry.Kind) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = kind == .bundle
+        panel.canChooseDirectories = kind == .directory
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.prompt = "添加"
+        panel.message = kind == .bundle ? "选择一个 .app 应用包" : "选择包含应用的应用目录"
+        if kind == .bundle { panel.allowedContentTypes = [.application] }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.addAppLocation(AppLocationEntry(path: url.path, kind: kind))
+    }
+}
+
+private struct LocationRow: View {
+    let entry: AppLocationEntry
+    let onToggle: (Bool) -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Toggle("", isOn: Binding(get: { entry.isEnabled }, set: onToggle))
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.path).font(.callout).lineLimit(1).truncationMode(.middle)
+                Text(subtitle).font(.caption).foregroundStyle(entry.exists ? Color.secondary : Color.orange)
+            }
+            Spacer()
+            Button("移除", action: onRemove).controlSize(.small)
+        }
+    }
+
+    private var subtitle: String {
+        entry.exists ? entry.kind.title : entry.kind.title + " · 路径不存在"
+    }
+}
+
+private struct CustomRuleRow: View {
+    let rule: CustomSourceRule
+    let onToggle: (Bool) -> Void
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Toggle("", isOn: Binding(get: { rule.isEnabled }, set: onToggle))
+                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(rule.displayName)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button("删除", action: onRemove).controlSize(.small)
+        }
+    }
+
+    private var subtitle: String {
+        rule.identitySummary + " · " + rule.probe.kind.title
     }
 }

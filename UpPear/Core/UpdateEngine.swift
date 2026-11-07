@@ -7,7 +7,11 @@ public enum UpdateEngine {
     public static func scan(options: CheckOptions,
         progress: @escaping @Sendable (ScanProgress) async -> Void = { _ in }) async throws -> ScanSnapshot {
         await progress(ScanProgress("正在读取已安装应用…"))
-        let scan = await Task.detached(priority: .utility) { AppScanner.scan() }.value
+        let roots = AppScanner.defaultRoots + options.appLocations.filter { $0.isEnabled && $0.kind == .directory }.map(\.url)
+        let bundles = options.appLocations.filter { $0.isEnabled && $0.kind == .bundle }.map(\.url)
+        let scan = await Task.detached(priority: .utility) {
+            AppScanner.scan(roots: roots, extraBundles: bundles)
+        }.value
         try Task.checkCancellation()
         let updater = MicrosoftAutoUpdateChecker.installedUpdater()
         var installedApps = scan.apps
@@ -33,6 +37,7 @@ public enum UpdateEngine {
         let bound = GitHubSourceBinding.resolve(options.githubBindings, apps: allApps)
         var githubTargets: [(AppInfo, GitHubSourceBinding)] = []
         var electronTargets: [(AppInfo, ElectronConfiguration)] = []
+        var customTargets: [(AppInfo, CustomSourceRule)] = []
         var discoveryErrors: [UpdateRecord] = []
         for app in apps where !existingIDs.contains(app.id) && !app.isSetapp {
             if let binding = bound[app.id] { githubTargets.append((app, binding)); continue }
@@ -40,6 +45,13 @@ public enum UpdateEngine {
                GitHubSourceBinding.requiresRelinking(options.githubBindings, app: app) {
                 discoveryErrors.append(UpdateRecord(app: app, source: .github, state: .unverified,
                     detail: "安装位置或身份已变化，请重新确认 GitHub 来源。"))
+                continue
+            }
+            // A user rule is honoured before generic discovery: it is an
+            // explicit statement about where this app is updated from. It is
+            // only consulted when no built-in source already owns the app.
+            if let rule = CustomSourceCatalog.rule(for: app, in: options.customRules) {
+                customTargets.append((app, rule))
                 continue
             }
             do {
@@ -68,7 +80,8 @@ public enum UpdateEngine {
                     detail: "应用内更新配置暂不能解析：\(error.localizedDescription) 可手动指定 GitHub 来源。"))
             }
         }
-        let supportedIDs = existingIDs.union(githubTargets.map { $0.0.id }).union(electronTargets.map { $0.0.id }).union(discoveryErrors.map(\.id))
+        let supportedIDs = existingIDs.union(githubTargets.map { $0.0.id }).union(electronTargets.map { $0.0.id })
+            .union(customTargets.map { $0.0.id }).union(discoveryErrors.map(\.id))
         var records = allApps.filter {
             !steam.ownedApplicationIDs.contains($0.id) && (options.ignoredIDs.contains($0.id) || !supportedIDs.contains($0.id))
         }.map { app in
@@ -92,7 +105,7 @@ public enum UpdateEngine {
                 id: package.id, name: package.name, installedVersion: package.version,
                 packageName: package.name, brewExecutable: package.brewExecutable, isPinned: package.isPinned)
         }
-        let total = packages.count + masApps.count + sparkleApps.count + microsoftApps.count + extensions.extensions.count + githubTargets.count + electronTargets.count + steamRecords.filter(SteamUpdateChecker.isCheckable).count
+        let total = packages.count + masApps.count + sparkleApps.count + microsoftApps.count + extensions.extensions.count + githubTargets.count + electronTargets.count + customTargets.count + steamRecords.filter(SteamUpdateChecker.isCheckable).count
         let counter = ProgressCounter(total: total, progress: progress)
         await progress(ScanProgress("正在查询更新源…", total: total))
         async let storeResults = AppStoreUpdateChecker.checkAll(apps: masApps, primaryRegion: options.primaryRegion) { name in
@@ -131,11 +144,17 @@ public enum UpdateEngine {
         async let steamResults = SteamUpdateChecker.check(records: steamRecords) { name in
             await counter.didCheck(name)
         }
-        let checked = await (storeResults, sparkleResults, brewResults, microsoftResults, popClipResults, githubResults, electronResults, steamResults)
+        async let customResults = checkInBatches(customTargets) { app, rule in
+            let result = await CustomSourceChecker.check(app: app, rule: rule)
+            await counter.didCheck(app.appName); return result
+        }
+        let checked = await (storeResults, sparkleResults, brewResults, microsoftResults, popClipResults, githubResults, electronResults, steamResults, customResults)
         try Task.checkCancellation()
-        records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7
+        records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7 + checked.8
         let merged = merge(records: records).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return ScanSnapshot(records: merged, warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings)
+        let locationWarnings = AppLocationPolicy.warnings(for: options.appLocations)
+        return ScanSnapshot(records: merged,
+            warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings + locationWarnings)
     }
 
     static func ignoredRecord(app: AppInfo, binding: GitHubSourceBinding?, package: InstalledPackage?, microsoft: Bool) -> UpdateRecord {

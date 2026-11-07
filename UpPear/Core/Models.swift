@@ -2,7 +2,7 @@
 import Foundation
 
 public enum UpdateSource: String, Codable, CaseIterable, Sendable {
-    case appStore, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, unsupported
+    case appStore, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, custom, unsupported
 
     public var title: String {
         switch self {
@@ -15,6 +15,7 @@ public enum UpdateSource: String, Codable, CaseIterable, Sendable {
         case .github: "GitHub Releases"
         case .electron: "Electron 更新源"
         case .steam: "Steam"
+        case .custom: "自定义来源"
         case .unsupported: "其他应用"
         }
     }
@@ -104,6 +105,8 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     public var steam: SteamUpdateInfo?
     public var appStoreMac: AppStoreMacAvailability?
     public var appStoreQuery: AppStoreQueryInfo?
+    // Added for UpPear 1.3. Optional so older snapshots stay readable.
+    public var custom: CustomSourceInfo?
     public var statusTitle: String {
         if source == .appStore, [.failed, .unverified].contains(state), let issue = appStoreQuery?.issue { return issue.title }
         if state == .managed { return "由 \(source.title) 管理" }
@@ -114,6 +117,8 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
             if state == .unverified { return "版本信息不足" }
         }
         if source == .appStore, state == .failed { return "查询失败" }
+        if source == .custom, state == .unverified, custom?.probeKind == .none { return "仅提供更新入口" }
+        if source == .custom, state == .failed { return "规则检查失败" }
         return state.title
     }
     public var targetKind: UpdateTargetKind {
@@ -157,6 +162,9 @@ public struct CheckOptions: Sendable {
     public var includeFormulae: Bool
     public var ignoredIDs: Set<String>
     public var githubBindings: [GitHubSourceBinding] = []
+    // Added for UpPear 1.3. Both are user configuration, never app knowledge.
+    public var customRules: [CustomSourceRule] = []
+    public var appLocations: [AppLocationEntry] = []
     public init(primaryRegion: String = "CN", includePreReleases: Bool = false,
                 includeFormulae: Bool = true, ignoredIDs: Set<String> = []) {
         self.primaryRegion = primaryRegion
@@ -168,7 +176,8 @@ public struct CheckOptions: Sendable {
 
 public struct ScanSnapshot: Codable, Sendable {
     // Refresh inventories made before PKG casks were associated with bundles.
-    public static let currentSchemaVersion = 5
+    // 6: added custom-source records and user-managed scan locations.
+    public static let currentSchemaVersion = 6
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]

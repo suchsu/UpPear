@@ -7,6 +7,7 @@ public enum UpdateAction: Sendable {
     case microsoftAutoUpdate(URL)
     case extensionDownload(URL)
     case officialPage(URL)
+    case customEntry(URL)
     case steam(URL)
     case manual
 
@@ -18,6 +19,7 @@ public enum UpdateAction: Sendable {
         case .microsoftAutoUpdate: "打开 Microsoft AutoUpdate"
         case .extensionDownload: "下载兼容扩展"
         case .officialPage: "查看官方详情"
+        case .customEntry: "打开官方更新入口"
         case .steam: "打开 Steam"
         case .manual: "手动检查"
         }
@@ -76,6 +78,13 @@ public enum ActionResolver {
             // Ignored records can still open the updater without starting a check.
             if let updater = MicrosoftAutoUpdateChecker.installedUpdater() { return .microsoftAutoUpdate(updater.path) }
             return .officialPage(MicrosoftAutoUpdateChecker.supportURL)
+        }
+        if record.source == .custom, let info = record.custom {
+            if let url = info.entryURL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                return .customEntry(url)
+            }
+            if let app = record.app { return .openApplication(app.path) }
+            return .manual
         }
         if let app = record.app, app.feedURL != nil || app.isSetapp {
             return .openApplication(app.path)

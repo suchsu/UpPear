@@ -17,11 +17,25 @@ public enum AppScanner {
          FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
     }
 
-    public static func scan(roots: [URL] = defaultRoots) -> AppScan {
+    public static func scan(roots: [URL] = defaultRoots, extraBundles: [URL] = []) -> AppScan {
         let manager = FileManager.default
         var apps: [AppInfo] = []
         var warnings: [String] = []
         var seen: Set<String> = []
+        func collect(_ path: URL) {
+            let canonical = path.resolvingSymlinksInPath().standardizedFileURL.path
+            guard seen.insert(canonical).inserted else { return }
+            if let app = getAppInfo(atPath: path) {
+                if app.bundleIdentifier != "org.uppear.UpPear" { apps.append(SourceDiscovery.identify(app)) }
+            } else {
+                warnings.append("无法读取应用信息：\(path.lastPathComponent)")
+                // A missing Info.plist must not silently remove a known
+                // launcher from the user's software inventory. It has
+                // no trusted source/version and can only be opened.
+                apps.append(AppInfo(path: path, bundleIdentifier: "",
+                    appName: path.deletingPathExtension().lastPathComponent, appVersion: ""))
+            }
+        }
         for root in roots where manager.fileExists(atPath: root.path) {
             guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
                     options: [.skipsHiddenFiles], errorHandler: { url, error in
@@ -34,22 +48,16 @@ public enum AppScanner {
             for case let path as URL in enumerator {
                 if path.pathExtension.lowercased() == "app" {
                     enumerator.skipDescendants()
-                    let canonical = path.resolvingSymlinksInPath().standardizedFileURL.path
-                    guard seen.insert(canonical).inserted else { continue }
-                    if let app = getAppInfo(atPath: path) {
-                        if app.bundleIdentifier != "org.uppear.UpPear" { apps.append(SourceDiscovery.identify(app)) }
-                    } else {
-                        warnings.append("无法读取应用信息：\(path.lastPathComponent)")
-                        // A missing Info.plist must not silently remove a known
-                        // launcher from the user's software inventory. It has
-                        // no trusted source/version and can only be opened.
-                        apps.append(AppInfo(path: path, bundleIdentifier: "",
-                            appName: path.deletingPathExtension().lastPathComponent, appVersion: ""))
-                    }
+                    collect(path)
                 } else if ["framework", "bundle", "plugin", "appex"].contains(path.pathExtension) {
                     enumerator.skipDescendants()
                 }
             }
+        }
+        // Individually registered bundles are read directly, so an app outside
+        // every scanned directory still has a stable, user-owned entry point.
+        for bundle in extraBundles where bundle.pathExtension.lowercased() == "app" && manager.fileExists(atPath: bundle.path) {
+            collect(bundle)
         }
         return AppScan(apps: apps.sorted { $0.appName.localizedStandardCompare($1.appName) == .orderedAscending }, warnings: warnings)
     }

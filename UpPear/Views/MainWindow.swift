@@ -5,7 +5,7 @@ import SwiftUI
 // clears list selection by clicking unused space.
 
 enum AppFilter: String, CaseIterable, Identifiable {
-    case updates, all, failed, unsupported, ignored, appStore, homebrew, sparkle, microsoft, popClip, github, electron, steam
+    case updates, all, failed, unsupported, ignored, appStore, homebrew, sparkle, microsoft, popClip, github, electron, steam, custom
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -22,6 +22,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: "GitHub Releases"
         case .electron: "Electron"
         case .steam: "Steam"
+        case .custom: "自定义来源"
         }
     }
     var symbol: String {
@@ -39,6 +40,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: "chevron.left.forwardslash.chevron.right"
         case .electron: "atom"
         case .steam: "gamecontroller"
+        case .custom: "slider.horizontal.3"
         }
     }
     func includes(_ record: UpdateRecord) -> Bool {
@@ -56,6 +58,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: record.source == .github
         case .electron: record.source == .electron
         case .steam: record.source == .steam
+        case .custom: record.source == .custom
         }
     }
 }
@@ -101,6 +104,43 @@ struct MainWindow: View {
         (model.records + model.skippedRecords).first(where: { $0.id == selection })
     }
 
+    // Only the updates view is grouped. Source filters must retain records in
+    // every state, including apps that are already up to date.
+    private var sections: [BulkUpgradeSection] {
+        guard (filter ?? .updates) == .updates else { return [] }
+        return BulkUpgradePlanner.sections(in: visibleRecords)
+    }
+
+    private func sectionHeader(_ section: BulkUpgradeSection) -> some View {
+        HStack(spacing: 10) {
+            Label(section.group.title, systemImage: section.group.symbol)
+                .font(.subheadline.weight(.semibold))
+            Text("\(section.records.count)")
+                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            if section.group.supportsBulkUpgrade {
+                Button(section.group.bulkTitle) { model.upgradeAll(section.group) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(model.isChecking || model.isUpgrading || model.isBulkRunning || !search.isEmpty)
+                    .help(search.isEmpty ? section.group.bulkHelp : "清除搜索后可升级该来源的全部项目")
+                    .accessibilityIdentifier("bulk-upgrade-\(section.group.rawValue)")
+            }
+        }
+        .textCase(nil)
+    }
+
+    private func noticeBanner(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "info.circle").foregroundStyle(.green)
+            Text(text).font(.callout).textSelection(.enabled)
+            Spacer(minLength: 4)
+            Button { model.noticeMessage = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+        }
+        .padding(.horizontal, 18).padding(.vertical, 8)
+        .background(.green.opacity(0.08))
+    }
+
     var body: some View {
         NavigationSplitView {
             List(selection: $filter) {
@@ -114,14 +154,16 @@ struct MainWindow: View {
                 }
             }
             .navigationSplitViewColumnWidth(min: 175, ideal: 190, max: 240)
-            .safeAreaInset(edge: .bottom) {
-                Label("UpPear", systemImage: "arrow.up.circle.fill").font(.headline).foregroundStyle(.green)
-                    .padding().frame(maxWidth: .infinity, alignment: .leading)
-            }
         } detail: {
             VStack(spacing: 0) {
                 summary
                 Divider()
+                if let session = model.bulkSession {
+                    BulkUpgradeProgress(session: session,
+                        onCancel: { model.cancelBulkUpgrade() },
+                        onDismiss: { model.bulkSession = nil })
+                }
+                if let notice = model.noticeMessage { noticeBanner(notice) }
                 HSplitView {
                     VStack(spacing: 0) {
                         if filter == .ignored {
@@ -131,14 +173,23 @@ struct MainWindow: View {
                             }.pickerStyle(.segmented).padding(12)
                         }
                         if visibleRecords.isEmpty { emptyState }
-                        else {
+                        else if sections.isEmpty {
                             List(visibleRecords, selection: $selection) { record in
                                 row(record).tag(record.id)
                             }.listStyle(.inset)
+                        } else {
+                            List(selection: $selection) {
+                                ForEach(sections) { section in
+                                    Section {
+                                        ForEach(section.records) { record in
+                                            row(record).tag(record.id)
+                                        }
+                                    } header: {
+                                        sectionHeader(section)
+                                    }
+                                }
+                            }.listStyle(.inset)
                         }
-                        Text("\(visibleRecords.count) 个项目 · \(filter?.title ?? "可用更新")")
-                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 18).padding(.vertical, 10)
                     }.frame(minWidth: 320, idealWidth: 420)
                     // Keep one arranged subview in HSplitView across selection
                     // changes so AppKit preserves the user's divider position.
@@ -200,6 +251,10 @@ struct MainWindow: View {
         }
         .onAppear { selection = visibleRecords.first?.id }
         .sheet(item: $model.pendingUpgrade) { record in UpgradeConfirmation(record: record, model: model) }
+        .sheet(isPresented: Binding(get: { !model.pendingSparkleBulk.isEmpty },
+                                    set: { if !$0 { model.cancelSparkleBulkConfirmation() } })) {
+            SparkleBulkConfirmation(records: model.pendingSparkleBulk, model: model)
+        }
         .sheet(isPresented: $showOutput) {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Homebrew 操作记录").font(.title2)
@@ -220,24 +275,26 @@ struct MainWindow: View {
     }
 
     private var summary: some View {
-        HStack(alignment: .center, spacing: 18) {
-            Image(systemName: "arrow.up.circle.fill").font(.system(size: 44)).foregroundStyle(.green)
+        HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.isUpgrading ? "正在升级 \(model.upgradingName ?? "软件")" : (model.isChecking ? "正在检查软件更新" : "\(model.updateCount) 个可用更新"))
-                    .font(.title2.bold()).accessibilityIdentifier("update-summary")
+                Text(model.isUpgrading ? "正在升级 \(model.upgradingName ?? "软件")" : (model.isChecking ? "正在检查更新" : "\(model.updateCount) 个可用更新"))
+                    .font(.headline).accessibilityIdentifier("update-summary")
                 if model.isChecking {
-                    Text(model.progress.message).font(.callout).foregroundStyle(.secondary)
-                    if model.progress.total > 0 { ProgressView(value: Double(model.progress.completed), total: Double(model.progress.total)).frame(width: 250) }
+                    Text(model.progress.message).font(.caption).foregroundStyle(.secondary)
+                    if model.progress.total > 0 {
+                        ProgressView(value: Double(model.progress.completed), total: Double(model.progress.total)).frame(width: 220)
+                    }
                 } else if let snapshot = model.snapshot {
-                    HStack(spacing: 4) { Text("上次完成检查"); Text(snapshot.completedAt, style: .relative); Text("前") }.font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 4) { Text("上次检查"); Text(snapshot.completedAt, style: .relative); Text("前") }
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 6) {
-                Text("\(model.records.count) 个软件、扩展与软件包").font(.callout)
-                if model.failureCount > 0 { Label("\(model.failureCount) 个检查失败", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange) }
+            if model.failureCount > 0 {
+                Label("\(model.failureCount) 个检查失败", systemImage: "exclamationmark.circle")
+                    .font(.caption).foregroundStyle(.orange)
             }
-        }.padding(22)
+        }.padding(.horizontal, 18).padding(.vertical, 12)
     }
 
     private func row(_ record: UpdateRecord) -> some View {
@@ -245,7 +302,9 @@ struct MainWindow: View {
             Image(nsImage: model.icon(for: record)).resizable().scaledToFit().frame(width: 34, height: 34)
             VStack(alignment: .leading, spacing: 5) {
                 Text(record.name).font(.headline).lineLimit(1)
-                Text(record.source.title).font(.caption).foregroundStyle(.secondary)
+                if (filter ?? .updates) != .updates || record.bulkGroup == .other {
+                    Text(record.source.title).font(.caption).foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 6)
             VStack(alignment: .trailing, spacing: 5) {
