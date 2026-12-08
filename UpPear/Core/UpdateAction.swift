@@ -79,6 +79,9 @@ public enum ActionResolver {
             if let updater = MicrosoftAutoUpdateChecker.installedUpdater() { return .microsoftAutoUpdate(updater.path) }
             return .officialPage(MicrosoftAutoUpdateChecker.supportURL)
         }
+        if record.source == .vendor, let app = record.app, let source = VendorUpdateSource(app: app) {
+            return .customEntry(source.updatePage)
+        }
         if record.source == .custom, let info = record.custom {
             if let url = info.entryURL, ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
                 return .customEntry(url)

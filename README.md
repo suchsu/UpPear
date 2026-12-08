@@ -4,13 +4,13 @@ UpPear — Keep your Mac apps up to date.
 
 UpPear 是一款原生 macOS 更新管理器，可统一查看应用、软件包和 PopClip 扩展的更新。作者：**suchsu**。
 
-**UpPear 1.3.0。** 支持 macOS 14 或更高版本，兼容 Apple Silicon 和 Intel Mac。
+**UpPear 1.3.1。** 支持 macOS 14 或更高版本，兼容 Apple Silicon 和 Intel Mac。
 
-[下载 DMG 安装包](https://github.com/suchsu/UpPear/releases/download/uppear-v1.3.0/UpPear-1.3.0-macOS-universal.dmg) · [下载 ZIP 压缩包](https://github.com/suchsu/UpPear/releases/download/uppear-v1.3.0/UpPear-1.3.0-macOS-universal.zip) · [查看 1.3.0 发行说明](https://github.com/suchsu/UpPear/releases/tag/uppear-v1.3.0)
+[下载已发布版本](https://github.com/suchsu/UpPear/releases/latest) · [查看 1.3.1 更新日志](releases/1.3.1/RELEASE_NOTES.md)
 
 ## 1.3.0 更新内容
 
-- **自定义更新来源**：没有内置更新源的软件（厂商自有更新器、只提供官网下载）不再只能"手动检查"。可在设置中登记「扫描位置」与「自定义来源规则」，用网页正则、JSON 字段、下载跳转或 appcast 取值判断版本，并指定官方更新入口。UpPear 不内置任何具体应用的规则。
+- **自定义更新来源**：可在设置中登记「扫描位置」与「自定义来源规则」，用网页正则、JSON 字段、下载跳转或 appcast 取值判断版本，并指定官方更新入口。
 - **按来源分组的批量升级**：「可用更新」按来源分组，App Store、Homebrew 和 Sparkle 分组提供批量操作。
   - Homebrew：在**前台可见的终端窗口**执行 `brew upgrade`，可以看到进度、可以中断、可以输入密码。
   - Sparkle：使用各应用的 Sparkle 更新源逐个安装，显示下载、解压和安装进度；正在运行的应用可能会退出并重新打开。
@@ -32,6 +32,7 @@ UpPear 是一款原生 macOS 更新管理器，可统一查看应用、软件包
 - **Microsoft AutoUpdate**：使用本机官方更新器检查微软应用，沿用当前更新频道；App Store 版本继续通过商店更新。
 - **Steam 游戏**：Steam 游戏现由 UpPear 检查更新，安装更新交给 Steam。
 - **PopClip 扩展**：按唯一标识符匹配官方目录，检查扩展发布版本及兼容要求。下载后由 PopClip 确认安装；可单独忽略 PopClip 主程序，继续检查扩展。
+- **厂商官网**支持检测 QQ 官网版和千问办公中国版（QwenWorkCN）的更新，并打开各自的官方更新入口。
 - **自定义来源**：由用户配置规则（身份匹配 + 版本探测方式 + 官方更新入口），覆盖上面没有列到的软件。
 
 同一应用的多个更新来源会合并显示。检查失败、版本待确认和不兼容的项目会单独标明，不计入可用更新数量。

@@ -5,7 +5,7 @@ import SwiftUI
 // clears list selection by clicking unused space.
 
 enum AppFilter: String, CaseIterable, Identifiable {
-    case updates, all, failed, unsupported, ignored, appStore, homebrew, sparkle, microsoft, popClip, github, electron, steam, custom
+    case updates, all, failed, unsupported, ignored, appStore, homebrew, sparkle, microsoft, popClip, github, electron, steam, vendor, custom
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -22,6 +22,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: "GitHub Releases"
         case .electron: "Electron"
         case .steam: "Steam"
+        case .vendor: UpdateSource.vendor.title
         case .custom: "自定义来源"
         }
     }
@@ -40,6 +41,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: "chevron.left.forwardslash.chevron.right"
         case .electron: "atom"
         case .steam: "gamecontroller"
+        case .vendor: "globe"
         case .custom: "slider.horizontal.3"
         }
     }
@@ -58,6 +60,7 @@ enum AppFilter: String, CaseIterable, Identifiable {
         case .github: record.source == .github
         case .electron: record.source == .electron
         case .steam: record.source == .steam
+        case .vendor: record.source == .vendor
         case .custom: record.source == .custom
         }
     }

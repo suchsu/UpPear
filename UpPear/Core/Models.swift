@@ -2,7 +2,7 @@
 import Foundation
 
 public enum UpdateSource: String, Codable, CaseIterable, Sendable {
-    case appStore, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, custom, unsupported
+    case appStore, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, vendor, custom, unsupported
 
     public var title: String {
         switch self {
@@ -15,6 +15,7 @@ public enum UpdateSource: String, Codable, CaseIterable, Sendable {
         case .github: "GitHub Releases"
         case .electron: "Electron 更新源"
         case .steam: "Steam"
+        case .vendor: "厂商官网"
         case .custom: "自定义来源"
         case .unsupported: "其他应用"
         }
@@ -177,7 +178,8 @@ public struct CheckOptions: Sendable {
 public struct ScanSnapshot: Codable, Sendable {
     // Refresh inventories made before PKG casks were associated with bundles.
     // 6: added custom-source records and user-managed scan locations.
-    public static let currentSchemaVersion = 6
+    // 7: refresh QQ and QwenWorkCN using their official update sources.
+    public static let currentSchemaVersion = 7
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]

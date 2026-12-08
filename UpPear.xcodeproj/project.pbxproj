@@ -53,6 +53,7 @@
 		D12200000000000000000205 /* AppStoreCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12200000000000000000105 /* AppStoreCatalog.swift */; };
 		D13000000000000000002001 /* CustomSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13000000000000000001001 /* CustomSource.swift */; };
 		D13000000000000000002002 /* CustomSourceChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13000000000000000001002 /* CustomSourceChecker.swift */; };
+		D13100000000000000002001 /* VendorUpdateSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13100000000000000001001 /* VendorUpdateSource.swift */; };
 		D13000000000000000002003 /* AppLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13000000000000000001003 /* AppLocation.swift */; };
 		D13000000000000000002004 /* TerminalLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13000000000000000001004 /* TerminalLauncher.swift */; };
 		D13000000000000000002005 /* AppStoreRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13000000000000000001005 /* AppStoreRefresher.swift */; };
@@ -110,6 +111,7 @@
 		D12200000000000000000105 /* AppStoreCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreCatalog.swift; sourceTree = "<group>"; };
 		D13000000000000000001001 /* CustomSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSource.swift; sourceTree = "<group>"; };
 		D13000000000000000001002 /* CustomSourceChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomSourceChecker.swift; sourceTree = "<group>"; };
+		D13100000000000000001001 /* VendorUpdateSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VendorUpdateSource.swift; sourceTree = "<group>"; };
 		D13000000000000000001003 /* AppLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLocation.swift; sourceTree = "<group>"; };
 		D13000000000000000001004 /* TerminalLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalLauncher.swift; sourceTree = "<group>"; };
 		D13000000000000000001005 /* AppStoreRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStoreRefresher.swift; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 				B10000000000000000000111 /* VersionComparison.swift */,
 				D13000000000000000001001 /* CustomSource.swift */,
 				D13000000000000000001002 /* CustomSourceChecker.swift */,
+				D13100000000000000001001 /* VendorUpdateSource.swift */,
 				D13000000000000000001003 /* AppLocation.swift */,
 				D13000000000000000001004 /* TerminalLauncher.swift */,
 				D13000000000000000001005 /* AppStoreRefresher.swift */,
@@ -351,6 +354,7 @@
 				C10000000000000000000211 /* VersionComparison.swift in Sources */,
 				D13000000000000000002001 /* CustomSource.swift in Sources */,
 				D13000000000000000002002 /* CustomSourceChecker.swift in Sources */,
+				D13100000000000000002001 /* VendorUpdateSource.swift in Sources */,
 				D13000000000000000002003 /* AppLocation.swift in Sources */,
 				D13000000000000000002004 /* TerminalLauncher.swift in Sources */,
 				D13000000000000000002005 /* AppStoreRefresher.swift in Sources */,
@@ -424,7 +428,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpPear/Resources/Info.plist;
@@ -432,7 +436,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = org.uppear.UpPear;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -448,7 +452,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpPear/Resources/Info.plist;
@@ -456,7 +460,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.3.0;
+				MARKETING_VERSION = 1.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = org.uppear.UpPear;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

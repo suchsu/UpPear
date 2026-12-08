@@ -27,8 +27,9 @@ public enum UpdateEngine {
         let inventory = await Task.detached(priority: .utility) {
             HomebrewUpdateChecker.loadInstalledPackages(apps: allApps, includeFormulae: options.includeFormulae)
         }.value
+        let activePackages = inventory.packages.filter { !HomebrewUpdateChecker.isRetiredCask($0.name, source: $0.source) }
         let microsoftIDs = Set(allApps.filter { MicrosoftAutoUpdateChecker.isCandidate($0, configuration: microsoftConfiguration) }.map(\.id))
-        let packages = inventory.packages.filter { !options.ignoredIDs.contains($0.id) && !microsoftIDs.contains($0.id) && !steam.ownedApplicationIDs.contains($0.id) }
+        let packages = activePackages.filter { !options.ignoredIDs.contains($0.id) && !microsoftIDs.contains($0.id) && !steam.ownedApplicationIDs.contains($0.id) }
         let apps = allApps.filter { !options.ignoredIDs.contains($0.id) && !steam.ownedApplicationIDs.contains($0.id) }
         let masApps = apps.filter(\.isAppStore)
         let microsoftApps = apps.filter { microsoftIDs.contains($0.id) }
@@ -38,6 +39,7 @@ public enum UpdateEngine {
         var githubTargets: [(AppInfo, GitHubSourceBinding)] = []
         var electronTargets: [(AppInfo, ElectronConfiguration)] = []
         var customTargets: [(AppInfo, CustomSourceRule)] = []
+        var vendorTargets: [(AppInfo, VendorUpdateSource)] = []
         var discoveryErrors: [UpdateRecord] = []
         for app in apps where !existingIDs.contains(app.id) && !app.isSetapp {
             if let binding = bound[app.id] { githubTargets.append((app, binding)); continue }
@@ -48,10 +50,14 @@ public enum UpdateEngine {
                 continue
             }
             // A user rule is honoured before generic discovery: it is an
-            // explicit statement about where this app is updated from. It is
-            // only consulted when no built-in source already owns the app.
+            // explicit statement about where this app is updated from. Store,
+            // package manager and Sparkle ownership is resolved above.
             if let rule = CustomSourceCatalog.rule(for: app, in: options.customRules) {
                 customTargets.append((app, rule))
+                continue
+            }
+            if let source = VendorUpdateSource(app: app) {
+                vendorTargets.append((app, source))
                 continue
             }
             do {
@@ -81,13 +87,13 @@ public enum UpdateEngine {
             }
         }
         let supportedIDs = existingIDs.union(githubTargets.map { $0.0.id }).union(electronTargets.map { $0.0.id })
-            .union(customTargets.map { $0.0.id }).union(discoveryErrors.map(\.id))
+            .union(customTargets.map { $0.0.id }).union(vendorTargets.map { $0.0.id }).union(discoveryErrors.map(\.id))
         var records = allApps.filter {
             !steam.ownedApplicationIDs.contains($0.id) && (options.ignoredIDs.contains($0.id) || !supportedIDs.contains($0.id))
         }.map { app in
             if options.ignoredIDs.contains(app.id) {
                 return ignoredRecord(app: app, binding: bound[app.id],
-                    package: inventory.packages.first { $0.id == app.id }, microsoft: microsoftIDs.contains(app.id))
+                    package: activePackages.first { $0.id == app.id }, microsoft: microsoftIDs.contains(app.id))
             }
             return UpdateRecord(app: app, source: .unsupported, state: .unsupported,
                 detail: app.isSetapp ? "由 Setapp 管理。" : "尚未指定更新来源。")
@@ -100,12 +106,14 @@ public enum UpdateEngine {
             }
             return record
         }
-        records += inventory.packages.filter { options.ignoredIDs.contains($0.id) && $0.app == nil }.map { package in
+        records += activePackages.filter { options.ignoredIDs.contains($0.id) && $0.app == nil }.map { package in
             UpdateRecord(app: nil, source: package.source, state: .skipped, detail: "已从自动检查中忽略。",
                 id: package.id, name: package.name, installedVersion: package.version,
                 packageName: package.name, brewExecutable: package.brewExecutable, isPinned: package.isPinned)
         }
-        let total = packages.count + masApps.count + sparkleApps.count + microsoftApps.count + extensions.extensions.count + githubTargets.count + electronTargets.count + customTargets.count + steamRecords.filter(SteamUpdateChecker.isCheckable).count
+        let total = packages.count + masApps.count + sparkleApps.count + microsoftApps.count + extensions.extensions.count
+            + githubTargets.count + electronTargets.count + customTargets.count + vendorTargets.count
+            + steamRecords.filter(SteamUpdateChecker.isCheckable).count
         let counter = ProgressCounter(total: total, progress: progress)
         await progress(ScanProgress("正在查询更新源…", total: total))
         async let storeResults = AppStoreUpdateChecker.checkAll(apps: masApps, primaryRegion: options.primaryRegion) { name in
@@ -148,9 +156,16 @@ public enum UpdateEngine {
             let result = await CustomSourceChecker.check(app: app, rule: rule)
             await counter.didCheck(app.appName); return result
         }
-        let checked = await (storeResults, sparkleResults, brewResults, microsoftResults, popClipResults, githubResults, electronResults, steamResults, customResults)
+        async let vendorResults = checkInBatches(vendorTargets) { app, source in
+            let result = await source.check(app: app)
+            await counter.didCheck(app.appName)
+            return result
+        }
+        let checked = await (storeResults, sparkleResults, brewResults, microsoftResults, popClipResults,
+            githubResults, electronResults, steamResults, customResults, vendorResults)
         try Task.checkCancellation()
         records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7 + checked.8
+        records += checked.9
         let merged = merge(records: records).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let locationWarnings = AppLocationPolicy.warnings(for: options.appLocations)
         return ScanSnapshot(records: merged,

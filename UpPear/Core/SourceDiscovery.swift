@@ -4,6 +4,7 @@ import Darwin
 
 enum SourceDiscovery {
     static func pendingRecord(for app: AppInfo) -> UpdateRecord {
+        if let source = VendorUpdateSource(app: app) { return source.pendingRecord(for: app) }
         if let configuration = try? ElectronConfiguration.read(app: app) {
             if let repository = configuration.repository {
                 let binding = GitHubSourceBinding(app: app, repository: repository,

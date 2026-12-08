@@ -28,6 +28,11 @@ struct BrewInventory: Sendable {
 }
 
 enum HomebrewUpdateChecker {
+    static func isRetiredCask(_ name: String?, source: UpdateSource) -> Bool {
+        // Homebrew disabled QQ when Tencent began requiring signed download URLs.
+        source == .homebrewCask && (name == "qq" || name == "homebrew/cask/qq")
+    }
+
     static var executable: URL? {
         ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: FileManager.default.isExecutableFile(atPath:))
             .map { URL(fileURLWithPath: $0) }

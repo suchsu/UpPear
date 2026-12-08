@@ -104,7 +104,15 @@ final class UpdateModel {
         if let data = try? Data(contentsOf: self.cacheURL) {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
-            snapshot = try? decoder.decode(ScanSnapshot.self, from: data)
+            if var cached = try? decoder.decode(ScanSnapshot.self, from: data) {
+                cached.records = cached.records.compactMap { record in
+                    if HomebrewUpdateChecker.isRetiredCask(record.packageName, source: record.source) {
+                        return record.app.flatMap { app in VendorUpdateSource(app: app)?.pendingRecord(for: app) }
+                    }
+                    return record
+                }
+                snapshot = cached
+            }
         }
         skippedVersions = skippedVersions.filter { !ignoredIDs.contains($0.key) }
         skippedVersions = UpdateSkipPolicy.retaining(skippedVersions, after: snapshot?.records ?? [])
