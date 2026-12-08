@@ -3,6 +3,7 @@ import Foundation
 enum VendorUpdateSource: String, Sendable {
     case qq = "com.tencent.qq"
     case qwenWorkCN = "cn.qwenwork.desktop.mac"
+    case qwenWork = "com.qwenwork.desktop.mac"
 
     init?(app: AppInfo) {
         guard !app.isAppStore, !app.isSetapp, app.feedURL == nil else { return nil }
@@ -13,6 +14,7 @@ enum VendorUpdateSource: String, Sendable {
         switch self {
         case .qq: URL(string: "https://im.qq.com/index/#/macos")!
         case .qwenWorkCN: URL(string: "https://qwenwork.cn/download")!
+        case .qwenWork: URL(string: "https://qwenwork.ai/download")!
         }
     }
 
@@ -20,6 +22,7 @@ enum VendorUpdateSource: String, Sendable {
         switch self {
         case .qq: nil
         case .qwenWorkCN: URL(string: "https://docs.qwenwork.cn/release-notes/desktop")!
+        case .qwenWork: URL(string: "https://docs.qwenwork.ai/release-notes/desktop")!
         }
     }
 
@@ -31,6 +34,9 @@ enum VendorUpdateSource: String, Sendable {
         case .qwenWorkCN:
             CustomVersionProbe(kind: .webpage, url: "https://docs.qwenwork.cn/release-notes/desktop.md",
                 pattern: #"<Update\b[^>]*\sdescription="千问办公\s+([0-9]+(?:\.[0-9]+){2,3})""#)
+        case .qwenWork:
+            CustomVersionProbe(kind: .webpage, url: "https://docs.qwenwork.ai/release-notes/desktop.md",
+                pattern: #"<Update\b[^>]*\sdescription="QwenWork\s+v?([0-9]+(?:\.[0-9]+){1,3})""#)
         }
     }
 
@@ -47,7 +53,7 @@ enum VendorUpdateSource: String, Sendable {
                 kind: configuration.kind, probe: configuration, app: app, client: client),
                 // QQ appends the supported processor names to its version string.
                 let (version, _) = CustomSourceChecker.extract(published,
-                    pattern: #"^([0-9]+(?:\.[0-9]+){2,3})(?:\s+\([^()]*\))?$"#) else {
+                    pattern: #"^([0-9]+(?:\.[0-9]+){1,3})(?:\s+\([^()]*\))?$"#) else {
                 throw CheckError.noMetadata
             }
             record.availableVersion = version

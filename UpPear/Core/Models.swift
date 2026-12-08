@@ -179,7 +179,8 @@ public struct ScanSnapshot: Codable, Sendable {
     // Refresh inventories made before PKG casks were associated with bundles.
     // 6: added custom-source records and user-managed scan locations.
     // 7: refresh QQ and QwenWorkCN using their official update sources.
-    public static let currentSchemaVersion = 7
+    // 8: recognize the international QwenWork desktop app.
+    public static let currentSchemaVersion = 8
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]
