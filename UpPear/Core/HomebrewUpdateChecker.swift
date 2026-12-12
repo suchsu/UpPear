@@ -117,7 +117,8 @@ enum HomebrewUpdateChecker {
         return apps.filter { app in
             if paths.contains(app.path.resolvingSymlinksInPath().standardizedFileURL.path) { return true }
             // PKG casks may only carry the installed package's bundle IDs.
-            return paths.isEmpty && bundleIDs.contains(app.bundleIdentifier)
+            return paths.isEmpty && !artifacts.contains(where: { $0["app"] != nil })
+                && bundleIDs.contains(app.bundleIdentifier)
                 && app.path.path.hasPrefix("/Applications/")
         }
     }
@@ -162,6 +163,7 @@ enum HomebrewUpdateChecker {
             let latestVersion: String
             let bundleVersion: String?
             if package.isCask {
+                if json["disabled"] as? Bool == true { return record(.unsupported, "Homebrew 已停用此 Cask。") }
                 guard let value = json["version"] as? String, !value.isEmpty else { throw CheckError.noMetadata }
                 latestVersion = value
                 bundleVersion = json["bundle_version"] as? String
@@ -179,7 +181,7 @@ enum HomebrewUpdateChecker {
             let outdated = isOutdated(package: package, actualVersion: installedVersion,
                 latestVersion: latestVersion, apiBundleVersion: bundleVersion)
             let detail = package.isPinned ? "此 Formula 已固定版本，UpPear 不会替你解除固定。"
-                : (outdated ? (package.app?.feedURL != nil ? "应用自带更新功能，优先在应用内更新。" : "可通过 Homebrew 单项升级。") : "Homebrew 更新源未显示更高版本。")
+                : (outdated ? "可在终端中通过 Homebrew 单项升级。" : "Homebrew 更新源未显示更高版本。")
             return record(outdated ? .updateAvailable : .current, detail, available: latestVersion,
                           homepage: (json["homepage"] as? String).flatMap(URL.init(string:)))
         } catch { return record(.failed, error.localizedDescription) }

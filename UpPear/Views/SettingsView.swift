@@ -19,6 +19,7 @@ struct SettingsView: View {
             .tabItem { Label("通用", systemImage: "gearshape") }
 
             Form {
+                caskCatalogSection
                 scanLocationsSection
                 customRulesSection
                 bulkSection
@@ -57,6 +58,29 @@ struct SettingsView: View {
             Toggle("每天自动检查一次", isOn: $model.dailyCheck)
             Button("按当前设置重新检查") { model.checkNow() }
                 .disabled(model.isChecking || model.isUpgrading)
+        }
+    }
+
+    private var caskCatalogSection: some View {
+        Section("Homebrew Cask 目录") {
+            Toggle("为手动安装的应用匹配 Cask", isOn: Binding(
+                get: { model.matchManualCasks }, set: { model.setMatchManualCasks($0) }))
+                .accessibilityIdentifier("cask-catalog-enabled")
+            if model.matchManualCasks {
+                LabeledContent("上次成功刷新") {
+                    if let date = model.catalogUpdatedAt {
+                        Text(date, format: .dateTime.year().month().day().hour().minute())
+                    } else { Text("尚未下载") }
+                    Button("立即刷新") { model.refreshCatalog() }
+                        .disabled(model.isChecking || model.isUpgrading || !model.retryingAppStoreIDs.isEmpty)
+                        .accessibilityIdentifier("cask-catalog-refresh")
+                }
+                Text(model.catalogMessage ?? "目录有效期为 24 小时。检查更新时按需刷新，开启每日检查可自动刷新。")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text("已停止下载并关闭目录匹配。通过 Homebrew 安装的软件仍会正常检查。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -171,7 +195,7 @@ struct SettingsView: View {
 
 private struct LocationRow: View {
     let entry: AppLocationEntry
-    let onToggle: (Bool) -> Void
+    let onToggle: @MainActor @Sendable (Bool) -> Void
     let onRemove: () -> Void
 
     var body: some View {
@@ -194,7 +218,7 @@ private struct LocationRow: View {
 
 private struct CustomRuleRow: View {
     let rule: CustomSourceRule
-    let onToggle: (Bool) -> Void
+    let onToggle: @MainActor @Sendable (Bool) -> Void
     let onRemove: () -> Void
 
     var body: some View {

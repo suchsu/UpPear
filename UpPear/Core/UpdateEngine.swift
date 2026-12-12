@@ -166,10 +166,40 @@ public enum UpdateEngine {
         try Task.checkCancellation()
         records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7 + checked.8
         records += checked.9
-        let merged = merge(records: records).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        await progress(ScanProgress(options.matchManualCasks ? "正在核对应用归属和 Homebrew Cask 目录…" : "正在核对应用归属…"))
+        let fallback = await resolveFallback(records: merge(records: records), apps: allApps, cache: options.catalogCache,
+                                             matchManualCasks: options.matchManualCasks)
+        try Task.checkCancellation()
+        let merged = fallback.records.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let locationWarnings = AppLocationPolicy.warnings(for: options.appLocations)
         return ScanSnapshot(records: merged,
-            warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings + locationWarnings)
+            warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings + locationWarnings + fallback.warnings)
+    }
+
+    /// All explicit providers (including failed/ignored checks and Steam)
+    /// have first refusal. Only untouched manual rows may become components
+    /// or receive a reference. No part of this pass writes source bindings.
+    static func resolveFallback(records: [UpdateRecord], apps: [AppInfo],
+                                client: any HTTPClient = CaskCatalog.network, cache: CaskCatalogCache? = nil, matchManualCasks: Bool = true,
+                                platform: CaskPlatform = .current) async -> (records: [UpdateRecord], warnings: [String]) {
+        let manual = records.compactMap { record -> AppInfo? in
+            guard record.source == .unsupported, record.state == .unsupported,
+                  let app = record.app, !app.isSetapp, !app.isAppStore, app.feedURL == nil else { return nil }
+            return app
+        }
+        let availableIDs = Set(records.map(\.id))
+        let ownership = ComponentOwnership.resolve(apps: apps.filter { availableIDs.contains($0.id) }, manual: manual)
+        let independent = manual.filter { !ownership.childIDs.contains($0.id) && ownership.children[$0.id] == nil }
+        let result = matchManualCasks
+            ? await CaskCatalog.lookup(independent, platform: platform, client: client, cache: cache)
+            : CaskCatalog.Result()
+        let resolved = records.compactMap { original -> UpdateRecord? in
+            if ownership.childIDs.contains(original.id) { return nil }
+            var record = result.references[original.id] ?? original
+            record.managedComponents = ownership.children[record.id]
+            return record
+        }
+        return (resolved, result.warnings)
     }
 
     static func ignoredRecord(app: AppInfo, binding: GitHubSourceBinding?, package: InstalledPackage?, microsoft: Bool) -> UpdateRecord {

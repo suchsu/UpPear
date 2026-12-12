@@ -30,8 +30,22 @@ struct RecordDetail: View {
                    !record.detail.isEmpty {
                     Text(record.detail).font(.callout).foregroundStyle(record.state == .failed || record.state == .incompatible ? .orange : .secondary).textSelection(.enabled)
                 }
+                if let children = record.managedComponents, !children.isEmpty {
+                    DisclosureGroup("由此应用管理的组件（\(children.count)）") {
+                        ForEach(children) { child in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(child.appName).font(.headline)
+                                Text("由 \(record.name) 管理").font(.callout).foregroundStyle(.secondary)
+                                Text(child.path.path).font(.caption).textSelection(.enabled)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                        }
+                    }
+                }
                 primaryActions
-                if record.source == .unsupported, let app = record.app, !app.isAppStore, !app.isSetapp {
+                if let reference = record.caskReference, record.state != .skipped {
+                    adoptionSection(reference)
+                }
+                if [.unsupported, .caskReference].contains(record.source), let app = record.app, !app.isAppStore, !app.isSetapp {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("指定 GitHub 来源…") { showGitHubSource = true }
                             .disabled(model.isChecking || model.isUpgrading)
@@ -121,6 +135,19 @@ struct RecordDetail: View {
         .sheet(isPresented: $showCustomSource) { CustomSourceSheet(record: record, model: model) }
     }
 
+    private func adoptionSection(_ reference: CaskReference) -> some View {
+        let status = CaskAdoption.availability(record)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("版本参考：Homebrew Cask（\(reference.token)）").font(.callout)
+            if status == .ready {
+                Button("交给 Homebrew 管理（Adopt）") { model.adopt(record) }
+                    .disabled(model.isChecking || model.isUpgrading)
+                    .accessibilityIdentifier("cask-adopt")
+            }
+            Text(status.explanation).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     private var primaryActions: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
@@ -206,27 +233,5 @@ struct RecordDetail: View {
             .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&nbsp;", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-}
-
-struct UpgradeConfirmation: View {
-    let record: UpdateRecord
-    @Bindable var model: UpdateModel
-    @Environment(\.dismiss) private var dismiss
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Label("升级 \(record.name)", systemImage: "shippingbox").font(.title2.bold())
-            Text("Homebrew 将升级此项目及所需依赖。请先保存工作并关闭相关应用。")
-            if case .brewUpgrade(let plan) = ActionResolver.action(for: record, primaryRegion: model.primaryRegion) {
-                Text(plan.displayCommand).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                    .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
-            }
-            HStack {
-                Button("复制命令") { model.copyCommand(record) }
-                Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("升级") { dismiss(); model.upgrade(record) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-            }
-        }.padding(28).frame(width: 530)
     }
 }

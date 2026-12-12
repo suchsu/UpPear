@@ -9,13 +9,12 @@ public struct CommandResult: Sendable {
 
 public enum CommandRunner {
     public static func run(executable: URL, arguments: [String], timeout: TimeInterval = 120,
-                           allowBrewAutoUpdate: Bool = false,
                            environmentOverrides: [String: String] = [:]) async throws -> CommandResult {
         let task = ProcessTask()
         return try await withTaskCancellationHandler {
             try await Task.detached(priority: .utility) {
                 try task.execute(executable: executable, arguments: arguments, timeout: timeout,
-                                 allowBrewAutoUpdate: allowBrewAutoUpdate, environmentOverrides: environmentOverrides)
+                                 environmentOverrides: environmentOverrides)
             }.value
         } onCancel: { task.cancel() }
     }
@@ -31,7 +30,7 @@ private final class ProcessTask: @unchecked Sendable {
     private var timedOut = false
 
     func execute(executable: URL, arguments: [String], timeout: TimeInterval,
-                 allowBrewAutoUpdate: Bool, environmentOverrides: [String: String]) throws -> CommandResult {
+                 environmentOverrides: [String: String]) throws -> CommandResult {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("UpPear-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -51,7 +50,7 @@ private final class ProcessTask: @unchecked Sendable {
         var environment = ProcessInfo.processInfo.environment
         environment["HOMEBREW_NO_ANALYTICS"] = "1"
         environment["HOMEBREW_NO_INSTALL_CLEANUP"] = "1"
-        if !allowBrewAutoUpdate { environment["HOMEBREW_NO_AUTO_UPDATE"] = "1" }
+        environment["HOMEBREW_NO_AUTO_UPDATE"] = "1"
         environment["PATH"] = "\(executable.deletingLastPathComponent().path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
         // Overrides apply to this child only, never global/user settings.
         environment.merge(environmentOverrides) { _, supplied in supplied }

@@ -8,13 +8,15 @@ import UserNotifications
 @MainActor @Observable
 final class UpdateModel {
     var snapshot: ScanSnapshot?
+    private(set) var matchManualCasks: Bool
+    private(set) var catalogUpdatedAt: Date?
+    @ObservationIgnored private let catalogCache: CaskCatalogCache
+    private(set) var catalogMessage: String?
     var isChecking = false
     var progress = ScanProgress("准备检查")
     var errorMessage: String?
-    var operationOutput: String?
     var isUpgrading = false
     var upgradingName: String?
-    var pendingUpgrade: UpdateRecord?
     private(set) var retryingAppStoreIDs: Set<String> = []
     var primaryRegion: String { didSet { defaults.set(primaryRegion, forKey: "primaryRegion") } }
     var includePreReleases: Bool { didSet { defaults.set(includePreReleases, forKey: "includePreReleases") } }
@@ -37,17 +39,23 @@ final class UpdateModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var started = false
     @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var lastCatalogAttempt: Date?
     @ObservationIgnored private var icons: [String: NSImage] = [:]
     @ObservationIgnored private var bulkCancelled = false
     @ObservationIgnored private let appStoreChecker: @Sendable (AppInfo, String, Bool) async -> UpdateRecord
     @ObservationIgnored private var appStoreRetries: [String: (UUID, Task<Void, Never>)] = [:]
 
-    private func displayRecords(_ records: [UpdateRecord]) -> [UpdateRecord] {
+    private func displayRecords(_ records: [UpdateRecord], includeExpired: Bool = false) -> [UpdateRecord] {
         let safe = records.map { record in
             var record = AppStoreSnapshotPolicy.display(record, observedAt: snapshot?.completedAt ?? Date())
             if ignoredIDs.contains(record.id) {
                 record.state = .skipped
                 return record
+            }
+            if !includeExpired, let reference = record.caskReference, !CaskCatalogCache.isFresh(reference.fetchedAt),
+               let app = record.app {
+                return UpdateRecord(app: app, source: .unsupported, state: .unsupported,
+                                    detail: "Cask 目录已过期，请刷新目录或重新检查更新。")
             }
             // Scans omit ignored targets. Restoring them is a local operation;
             // retain the row and wait for the next explicitly requested check.
@@ -76,10 +84,14 @@ final class UpdateModel {
     }
 
     init(defaults: UserDefaults = .standard, cacheURL: URL? = nil,
+         catalogCache: CaskCatalogCache = .standard,
          appStoreChecker: @escaping @Sendable (AppInfo, String, Bool) async -> UpdateRecord = {
              await AppStoreUpdateChecker.check(app: $0, primaryRegion: $1, refresh: $2)
          }) {
         self.defaults = defaults
+        self.catalogCache = catalogCache
+        matchManualCasks = defaults.object(forKey: "matchManualCasks") as? Bool ?? true
+        catalogUpdatedAt = catalogCache.updatedAt
         self.appStoreChecker = appStoreChecker
         githubBindings = defaults.data(forKey: "githubSourceBindings").flatMap {
             try? JSONDecoder().decode([GitHubSourceBinding].self, from: $0)
@@ -114,6 +126,7 @@ final class UpdateModel {
                 snapshot = cached
             }
         }
+        if !matchManualCasks { clearCatalog() }
         skippedVersions = skippedVersions.filter { !ignoredIDs.contains($0.key) }
         skippedVersions = UpdateSkipPolicy.retaining(skippedVersions, after: snapshot?.records ?? [])
     }
@@ -124,11 +137,24 @@ final class UpdateModel {
         if needsCheck { checkNow() }
         timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.dailyCheck, self.needsCheck, !self.isChecking, !self.isUpgrading, self.retryingAppStoreIDs.isEmpty,
-                      self.lastAttempt.map({ Date().timeIntervalSince($0) >= 3600 }) ?? true else { return }
-                self.checkNow()
+                guard let self, self.dailyCheck, !self.isChecking, !self.isUpgrading,
+                      self.retryingAppStoreIDs.isEmpty else { return }
+                if self.needsCheck {
+                    guard self.lastAttempt.map({ Date().timeIntervalSince($0) >= 3600 }) ?? true else { return }
+                    self.checkNow()
+                } else if self.catalogRefreshDue {
+                    self.refreshCatalog()
+                }
             }
         }
+    }
+
+    // A manual scan can reset the inventory clock shortly before the
+    // directory expires. Keep its own 24-hour schedule and limit retries.
+    var catalogRefreshDue: Bool {
+        guard dailyCheck, matchManualCasks, let date = catalogUpdatedAt, !CaskCatalogCache.isFresh(date),
+              lastCatalogAttempt.map({ Date().timeIntervalSince($0) >= 3600 }) ?? true else { return false }
+        return true
     }
 
     func checkNow() {
@@ -140,6 +166,8 @@ final class UpdateModel {
         progress = ScanProgress("正在准备检查…")
         var options = CheckOptions(primaryRegion: primaryRegion, includePreReleases: includePreReleases,
                                    includeFormulae: includeFormulae, ignoredIDs: ignoredIDs)
+        options.matchManualCasks = matchManualCasks
+        options.catalogCache = catalogCache
         options.githubBindings = githubBindings
         options.customRules = customRules
         options.appLocations = appLocations
@@ -166,8 +194,87 @@ final class UpdateModel {
             } catch is CancellationError {
                 self.errorMessage = "检查已取消，上次完成的结果已保留。"
             } catch { self.errorMessage = error.localizedDescription }
+            self.catalogUpdatedAt = self.catalogCache.updatedAt
+            self.catalogMessage = self.snapshot?.warnings.first { $0.contains("Cask 目录") }
+            if self.catalogMessage != nil { self.lastCatalogAttempt = Date() }
             self.isChecking = false
             self.checkTask = nil
+        }
+    }
+
+    func setMatchManualCasks(_ enabled: Bool) {
+        guard enabled != matchManualCasks else { return }
+        matchManualCasks = enabled
+        defaults.set(enabled, forKey: "matchManualCasks")
+        if !enabled {
+            checkTask?.cancel()
+            clearCatalog()
+        }
+    }
+
+    private func clearCatalog() {
+        do { try catalogCache.clear() }
+        catch { errorMessage = "未能清除 Cask 目录缓存。\(error.localizedDescription)" }
+        catalogUpdatedAt = nil
+        catalogMessage = nil
+        guard var updated = snapshot else { return }
+        let before = updated.warnings.count
+        updated.warnings.removeAll { $0.contains("Cask 目录") }
+        guard before != updated.warnings.count || updated.records.contains(where: { $0.source == .caskReference }) else { return }
+        updated.records = updated.records.map { record in
+            guard record.source == .caskReference, let app = record.app else { return record }
+            return UpdateRecord(app: app, source: .unsupported, state: .unsupported, detail: "尚未指定更新来源。")
+        }
+        snapshot = updated
+        persist(updated)
+    }
+
+    // A user-requested directory refresh must not query unrelated providers
+    // or move the timestamp of the last complete inventory check.
+    func refreshCatalog(client: any HTTPClient = CaskCatalog.network) {
+        let cache = catalogCache
+        guard matchManualCasks, !isChecking, !isUpgrading, retryingAppStoreIDs.isEmpty else { return }
+        isChecking = true
+        lastCatalogAttempt = Date()
+        catalogMessage = "正在下载并核对目录…"
+        progress = ScanProgress("正在刷新 Homebrew Cask 目录…")
+        let candidates = (snapshot?.records ?? []).compactMap { record -> AppInfo? in
+            guard record.managedComponents == nil, record.state != .skipped, !ignoredIDs.contains(record.id),
+                  record.source == .caskReference || (record.source == .unsupported && record.state == .unsupported)
+            else { return nil }
+            return record.app
+        }
+        checkTask = Task { [weak self] in
+            let result = await CaskCatalog.refresh(candidates, client: client, cache: cache)
+            guard let self else { return }
+            defer { self.isChecking = false; self.checkTask = nil }
+            guard self.matchManualCasks else { return }
+            self.catalogUpdatedAt = cache.updatedAt
+            guard !Task.isCancelled else { self.catalogMessage = "已取消刷新。"; return }
+            self.catalogMessage = result.warnings.first ?? "目录已刷新，已重新匹配手动安装的应用。"
+            if !result.warnings.isEmpty, let date = cache.updatedAt, CaskCatalogCache.isFresh(date) {
+                self.catalogMessage = "刷新失败，仍使用有效期内的目录。请稍后重试。"
+                return
+            }
+            guard var updated = self.snapshot else { return }
+            let previous = updated
+            updated.warnings.removeAll { $0.contains("Cask 目录") }
+            updated.warnings += result.warnings
+            let ids = Set(candidates.map(\.id))
+            for index in updated.records.indices {
+                let record = updated.records[index]
+                guard ids.contains(record.id), let app = record.app else { continue }
+                if let replacement = result.references[record.id] { updated.records[index] = replacement }
+                else if record.source == .caskReference {
+                    updated.records[index] = UpdateRecord(app: app, source: .unsupported, state: .unsupported,
+                        detail: "没有可核实的 Cask 版本参考。")
+                }
+            }
+            self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: updated.records)
+            self.persistSkippedVersions()
+            self.snapshot = updated
+            self.persist(updated)
+            self.notifyIfNeeded(updated, previous: previous)
         }
     }
 
@@ -263,8 +370,8 @@ final class UpdateModel {
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
                 if let error { Task { @MainActor in self?.errorMessage = error.localizedDescription } }
             }
-        case .brewUpgrade:
-            pendingUpgrade = record
+        case .brewUpgrade(let command):
+            openTerminal(for: record, command: command)
         case .extensionDownload(let url), .officialPage(let url), .customEntry(let url), .steam(let url):
             if !NSWorkspace.shared.open(url) { errorMessage = "无法打开官方更新入口。" }
         case .manual:
@@ -273,37 +380,38 @@ final class UpdateModel {
         }
     }
 
-    func upgrade(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading,
-              case .brewUpgrade(let plan) = ActionResolver.action(for: record, primaryRegion: primaryRegion) else { return }
-        if let app = record.app,
-           NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath() == app.path.resolvingSymlinksInPath() }) {
-            errorMessage = "请先退出 \(record.name)，再通过 Homebrew 升级。"
+    func adopt(_ record: UpdateRecord) {
+        guard matchManualCasks, !isChecking, !isUpgrading, !ignoredIDs.contains(record.id) else { return }
+        guard let command = CaskAdoption.command(record) else {
+            let status = CaskAdoption.availability(record)
+            errorMessage = (status == .ready ? CaskAdoption.Availability.stale : status).explanation
             return
         }
-        isUpgrading = true
-        upgradingName = record.name
-        operationOutput = nil
-        Task {
-            do {
-                let result = try await CommandRunner.run(executable: plan.executable, arguments: plan.arguments,
-                    timeout: 1800, allowBrewAutoUpdate: true)
-                let output = result.output + (result.error.isEmpty ? "" : "\n" + result.error)
-                operationOutput = String(output.suffix(100000))
-                if result.exitCode != 0 {
-                    errorMessage = "Homebrew 未能完成升级（退出码 \(result.exitCode)）。详情保留在操作记录中；需要管理员验证时可复制命令到终端运行。"
-                }
-            } catch { errorMessage = error.localizedDescription }
-            isUpgrading = false
-            upgradingName = nil
-            checkNow()
-        }
+        openTerminal(for: record, command: command)
     }
 
-    func copyCommand(_ record: UpdateRecord) {
-        guard case .brewUpgrade(let plan) = ActionResolver.action(for: record, primaryRegion: primaryRegion) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(plan.displayCommand, forType: .string)
+    private func openTerminal(for record: UpdateRecord, command: BrewCommandPlan) {
+        guard let plan = TerminalLauncher.single(command) else {
+            errorMessage = "缺少有效的 Homebrew 软件包标识，请重新检查更新。"
+            return
+        }
+        if let app = record.app,
+           NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == app.path.resolvingSymlinksInPath().path }) {
+            errorMessage = "请先退出 \(record.name)，再通过 Homebrew 操作。"
+            return
+        }
+        openTerminal(plan)
+    }
+
+    private func openTerminal(_ plan: TerminalLauncher.Plan) {
+        noticeMessage = nil
+        errorMessage = nil
+        Task { [weak self] in
+            do {
+                _ = try await TerminalLauncher.open(plan)
+                self?.noticeMessage = "已打开终端（\(plan.title)）。请查看终端结果，完成后重新检查更新以核实状态。"
+            } catch { self?.errorMessage = "无法启动终端操作。\(error.localizedDescription)" }
+        }
     }
 
     // MARK: - Bulk upgrade (UpPear 1.3)
@@ -338,12 +446,7 @@ final class UpdateModel {
             guard let plan = TerminalLauncher.brewUpgradePlan(records: bulkTargets(for: .homebrew)) else {
                 errorMessage = BulkUpgradeError.noTargets.localizedDescription; return
             }
-            Task { [weak self] in
-                do {
-                    _ = try await TerminalLauncher.open(plan)
-                    self?.noticeMessage = "已在终端窗口中执行 brew upgrade（共 \(plan.packages.count) 个软件包）。升级完成后回到 UpPear 检查更新即可刷新状态。"
-                } catch { self?.errorMessage = error.localizedDescription }
-            }
+            openTerminal(plan)
         case .sparkle:
             let targets = bulkTargets(for: .sparkle)
             guard !targets.isEmpty else { errorMessage = BulkUpgradeError.noTargets.localizedDescription; return }
@@ -533,6 +636,8 @@ final class UpdateModel {
 
     private func replaceRecord(_ record: UpdateRecord) {
         guard var updated = snapshot, let index = updated.records.firstIndex(where: { $0.id == record.id }) else { return }
+        var record = record
+        record.managedComponents = updated.records[index].managedComponents
         updated.records[index] = record
         skippedVersions.removeValue(forKey: record.id)
         persistSkippedVersions()
@@ -592,7 +697,7 @@ final class UpdateModel {
     private func notifyIfNeeded(_ result: ScanSnapshot, previous: ScanSnapshot?) {
         guard notifyNewUpdates else { return }
         func fingerprint(_ record: UpdateRecord) -> String { record.id + "@" + (record.availableVersion ?? "") + "+" + (record.availableBuild ?? "") }
-        let seen = Set(displayRecords(previous?.records ?? [])
+        let seen = Set(displayRecords(previous?.records ?? [], includeExpired: true)
             .filter { $0.state == .updateAvailable }.map(fingerprint))
         let newUpdates = displayRecords(result.records)
             .filter { $0.state == .updateAvailable && !seen.contains(fingerprint($0)) }

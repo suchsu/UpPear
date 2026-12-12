@@ -4,9 +4,16 @@ UpPear — Keep your Mac apps up to date.
 
 UpPear 是一款原生 macOS 更新管理器，可统一查看应用、软件包和 PopClip 扩展的更新。作者：**suchsu**。
 
-**UpPear 1.3.1。** 支持 macOS 14 或更高版本，兼容 Apple Silicon 和 Intel Mac。
+**UpPear 1.4.0。** 支持 macOS 14 或更高版本，兼容 Apple Silicon 和 Intel Mac。
 
-[下载已发布版本](https://github.com/suchsu/UpPear/releases/latest) · [查看 1.3.1 更新日志](releases/1.3.1/RELEASE_NOTES.md)
+[下载已发布版本](https://github.com/suchsu/UpPear/releases/latest) · [查看 1.4.0 更新日志](releases/1.4.0/RELEASE_NOTES.md)
+
+## 1.4.0 更新内容
+
+- **应用归属识别**　由主程序管理的启动器和辅助程序会折叠到主程序详情中，不再重复出现在「手动检查」里。
+- **手动安装的应用也能检查更新**　即使没有安装 Homebrew，UpPear 也能参考公开的 Cask 目录检查版本。匹配在本机完成。目录会定期刷新，也可在「设置 → 来源」中立即刷新或关闭匹配。关闭后会清除目录缓存。
+- **交给 Homebrew 管理（Adopt）**　对于匹配成功、版本和安装位置符合要求的应用，可在详情中选择接管。Homebrew 会在终端中校验应用内容，完成后重新检查即可确认归属。
+- **单项升级直接在终端执行**　点击「更新」即可在前台终端升级所选 Cask 或 Formula，无需复制命令或再次确认。可以随时查看进度、输入密码或按 Control-C 中止。
 
 ## 1.3.0 更新内容
 
@@ -27,7 +34,7 @@ UpPear 是一款原生 macOS 更新管理器，可统一查看应用、软件包
 ## 支持的更新来源
 
 - **App Store**：默认中国区，支持地区回退，打开对应的官方商店页面安装更新。
-- **Homebrew Cask / Formula**：结合安装记录、本机应用版本和当前系统平台检查。单项升级前显示命令并确认，已固定的版本保持固定。
+- **Homebrew Cask / Formula**：结合安装记录、本机应用版本和当前系统平台检查。单项升级会在终端中指定所选包，已固定的版本保持固定。
 - **Sparkle**：通过应用的更新源检查兼容版本，打开原应用完成更新。
 - **Microsoft AutoUpdate**：使用本机官方更新器检查微软应用，沿用当前更新频道；App Store 版本继续通过商店更新。
 - **Steam 游戏**：Steam 游戏现由 UpPear 检查更新，安装更新交给 Steam。

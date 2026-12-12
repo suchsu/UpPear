@@ -15,6 +15,14 @@ protocol HTTPResponseClient: HTTPClient {
 }
 
 struct NetworkClient: HTTPResponseClient {
+    private let maxBytes: Int
+    private let session: URLSession
+
+    init(maxBytes: Int = 10_000_000, session: URLSession = .shared) {
+        self.maxBytes = maxBytes
+        self.session = session
+    }
+
     func fetch(_ request: URLRequest) async throws -> Data {
         let payload = try await response(request)
         guard (200..<300).contains(payload.status) else { throw CheckError.httpStatus(payload.status) }
@@ -22,8 +30,8 @@ struct NetworkClient: HTTPResponseClient {
     }
 
     func response(_ request: URLRequest) async throws -> HTTPPayload {
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let response = response as? HTTPURLResponse, data.count <= 10_000_000 else {
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse, data.count <= maxBytes else {
             throw CheckError.invalidResponse
         }
         var headers: [String: String] = [:]

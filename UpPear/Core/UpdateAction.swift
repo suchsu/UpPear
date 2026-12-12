@@ -15,7 +15,7 @@ public enum UpdateAction: Sendable {
         switch self {
         case .appStore: "打开 App Store"
         case .openApplication: "打开应用"
-        case .brewUpgrade: "通过 Homebrew 升级…"
+        case .brewUpgrade: "更新"
         case .microsoftAutoUpdate: "打开 Microsoft AutoUpdate"
         case .extensionDownload: "下载兼容扩展"
         case .officialPage: "查看官方详情"
@@ -31,11 +31,7 @@ public struct BrewCommandPlan: Sendable {
     public let arguments: [String]
     public let packageName: String
     public var displayCommand: String {
-        ([executable.path] + arguments).map(Self.shellQuote).joined(separator: " ")
-    }
-    private static func shellQuote(_ string: String) -> String {
-        if string.range(of: #"^[A-Za-z0-9_@+./-]+$"#, options: .regularExpression) != nil { return string }
-        return "'" + string.replacingOccurrences(of: "'", with: "'\"'\"'") + "'"
+        ([executable.path] + arguments).map(TerminalLauncher.shellQuote).joined(separator: " ")
     }
 }
 
@@ -89,13 +85,12 @@ public enum ActionResolver {
             if let app = record.app { return .openApplication(app.path) }
             return .manual
         }
-        if let app = record.app, app.feedURL != nil || app.isSetapp {
-            return .openApplication(app.path)
+        if record.source == .caskReference, let url = record.homepage, url.scheme == "https" {
+            return .officialPage(url)
         }
-        if record.state == .updateAvailable, !record.isPinned,
-           [.homebrewCask, .homebrewFormula].contains(record.source),
-           let executable = record.brewExecutable, let package = record.packageName,
-           validPackageName(package) {
+        if record.state == .updateAvailable, [.homebrewCask, .homebrewFormula].contains(record.source) {
+            guard !record.isPinned, let executable = record.brewExecutable,
+                  let package = record.packageName, validPackageName(package) else { return .manual }
             return .brewUpgrade(BrewCommandPlan(executable: executable,
                 arguments: ["upgrade", record.source == .homebrewCask ? "--cask" : "--formula", package],
                 packageName: package))
@@ -105,7 +100,10 @@ public enum ActionResolver {
     }
 
     static func validPackageName(_ name: String) -> Bool {
-        name.range(of: #"^[A-Za-z0-9][A-Za-z0-9@+._-]*(/[A-Za-z0-9][A-Za-z0-9@+._-]*){0,2}$"#,
-                   options: .regularExpression) != nil
+        name.wholeMatch(of: /[A-Za-z0-9][A-Za-z0-9@+._-]*(?:\/[A-Za-z0-9][A-Za-z0-9@+._-]*\/[A-Za-z0-9][A-Za-z0-9@+._-]*)?/) != nil
+    }
+
+    static func validCaskToken(_ name: String) -> Bool {
+        name.wholeMatch(of: /[a-z0-9][a-z0-9@+._-]*/) != nil
     }
 }

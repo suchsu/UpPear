@@ -76,7 +76,6 @@ struct MainWindow: View {
     @State private var filter: AppFilter? = .updates
     @State private var selection: String?
     @State private var search = ""
-    @State private var showOutput = false
     @State private var managedSection: ManagedUpdateSection = .ignored
 
     private var installedSourceFilters: [AppFilter] {
@@ -222,7 +221,6 @@ struct MainWindow: View {
             .searchable(text: $search, placement: .toolbar, prompt: "搜索软件与扩展")
             .toolbar {
                 ToolbarItemGroup {
-                    if model.operationOutput != nil { Button("操作记录", systemImage: "text.alignleft") { showOutput = true } }
                     if model.isChecking || !model.retryingAppStoreIDs.isEmpty { Button("取消检查", systemImage: "xmark.circle") { model.cancelCheck() } }
                     if filter == .failed, !model.failedAppStoreRecords.isEmpty {
                         Button("重试商店查询", systemImage: "arrow.clockwise.circle") { model.retryFailedAppStore() }
@@ -253,17 +251,9 @@ struct MainWindow: View {
             if !visibleRecords.contains(where: { $0.id == selection }) { selection = visibleRecords.first?.id }
         }
         .onAppear { selection = visibleRecords.first?.id }
-        .sheet(item: $model.pendingUpgrade) { record in UpgradeConfirmation(record: record, model: model) }
         .sheet(isPresented: Binding(get: { !model.pendingSparkleBulk.isEmpty },
                                     set: { if !$0 { model.cancelSparkleBulkConfirmation() } })) {
             SparkleBulkConfirmation(records: model.pendingSparkleBulk, model: model)
-        }
-        .sheet(isPresented: $showOutput) {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Homebrew 操作记录").font(.title2)
-                ScrollView { Text(model.operationOutput ?? "").font(.system(.caption, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
-                HStack { Spacer(); Button("完成") { showOutput = false }.keyboardShortcut(.defaultAction) }
-            }.padding(24).frame(width: 720, height: 480)
         }
     }
 

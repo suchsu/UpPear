@@ -53,7 +53,7 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
         case .appStore: "商店统一更新，UpPear 负责打开并刷新更新页"
         case .homebrew: "由 Homebrew 统一升级，过程在终端中可见"
         case .sparkle: "由各应用自带的 Sparkle 更新器逐个安装"
-        case .other: "逐项处理：GitHub、Electron、PopClip、Microsoft、Steam 与自定义来源"
+        case .other: "逐项处理手动安装的应用和其他独立来源"
         }
     }
 }
@@ -168,7 +168,8 @@ public enum BulkUpgradePlanner {
 
     public static func brewTargets(in records: [UpdateRecord]) -> [UpdateRecord] {
         records.filter { record in
-            record.state == .updateAvailable && [.homebrewCask, .homebrewFormula].contains(record.source)
+            if case .brewUpgrade = ActionResolver.action(for: record) { return true }
+            return false
         }
     }
 

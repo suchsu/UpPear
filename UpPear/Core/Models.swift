@@ -2,11 +2,12 @@
 import Foundation
 
 public enum UpdateSource: String, Codable, CaseIterable, Sendable {
-    case appStore, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, vendor, custom, unsupported
+    case appStore, caskReference, homebrewCask, homebrewFormula, sparkle, microsoftAutoUpdate, popClip, github, electron, steam, vendor, custom, unsupported
 
     public var title: String {
         switch self {
         case .appStore: "App Store"
+        case .caskReference: "手动安装"
         case .homebrewCask: "Homebrew Cask"
         case .homebrewFormula: "Homebrew Formula"
         case .sparkle: "Sparkle"
@@ -108,6 +109,8 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     public var appStoreQuery: AppStoreQueryInfo?
     // Added for UpPear 1.3. Optional so older snapshots stay readable.
     public var custom: CustomSourceInfo?
+    public var managedComponents: [AppInfo]?
+    var caskReference: CaskReference?
     public var statusTitle: String {
         if source == .appStore, [.failed, .unverified].contains(state), let issue = appStoreQuery?.issue { return issue.title }
         if state == .managed { return "由 \(source.title) 管理" }
@@ -118,7 +121,7 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
             if state == .unverified { return "版本信息不足" }
         }
         if source == .appStore, state == .failed { return "查询失败" }
-        if source == .custom, state == .unverified, custom?.probeKind == .none { return "仅提供更新入口" }
+        if source == .custom, state == .unverified, custom?.probeKind == CustomProbeKind.none { return "仅提供更新入口" }
         if source == .custom, state == .failed { return "规则检查失败" }
         return state.title
     }
@@ -160,6 +163,8 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
 public struct CheckOptions: Sendable {
     public var primaryRegion: String
     public var includePreReleases: Bool
+    public var matchManualCasks = true
+    var catalogCache = CaskCatalogCache.standard
     public var includeFormulae: Bool
     public var ignoredIDs: Set<String>
     public var githubBindings: [GitHubSourceBinding] = []
@@ -180,11 +185,12 @@ public struct ScanSnapshot: Codable, Sendable {
     // 6: added custom-source records and user-managed scan locations.
     // 7: refresh QQ and QwenWorkCN using their official update sources.
     // 8: recognize the international QwenWork desktop app.
-    public static let currentSchemaVersion = 8
+    // 9: resolve embedded components and reference-only Cask matches.
+    public static let currentSchemaVersion = 9
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]
-    public let warnings: [String]
+    public var warnings: [String]
     public var updateCount: Int { records.filter { $0.state == .updateAvailable }.count }
     public var failureCount: Int { records.filter { $0.state == .failed }.count }
     public init(completedAt: Date = Date(), records: [UpdateRecord], warnings: [String] = []) {
