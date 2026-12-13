@@ -1,9 +1,7 @@
 // Added for UpPear 1.3: bulk upgrade confirmation and progress surfaces.
 import SwiftUI
 
-/// Sparkle installation replaces real app bundles and quits running apps, so it
-/// always passes a confirmation step. Homebrew and App Store do their own
-/// visible work and do not need this sheet.
+/// Only batch installs need this confirmation.
 struct SparkleBulkConfirmation: View {
     let records: [UpdateRecord]
     @Bindable var model: UpdateModel
@@ -42,115 +40,149 @@ struct SparkleBulkConfirmation: View {
     }
 }
 
-/// Inline progress card shown above the list while a bulk run is active or after
-/// it finished with something the user should see.
-struct BulkUpgradeProgress: View {
-    let session: BulkUpgradeSession
-    let onCancel: () -> Void
-    let onDismiss: () -> Void
-    @State private var expanded = true
+/// The percentage and bar always use the same fraction. Round down at
+/// the end so the last app in a long queue cannot show 100% prematurely.
+private func percent(_ fraction: Double) -> String {
+    let value = Int((fraction * 100).rounded())
+    return "\(fraction < 1 ? min(99, value) : value)%"
+}
 
-    private var total: Int { session.items.count }
-    private var finished: Int { session.completedCount }
+/// The host row supplies the width and bottom inset. The line never
+/// participates in column sizing or intercepts clicks.
+struct SparkleProgressLine: View {
+    let fraction: Double?
+    let label: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: session.isFinished
-                      ? (session.failureCount > 0 ? "exclamationmark.circle" : "checkmark.circle")
-                      : "arrow.triangle.2.circlepath")
-                    .foregroundStyle(session.isFinished ? (session.failureCount > 0 ? Color.orange : Color.green) : Color.secondary)
-                Text("\(session.group.title) 批量升级")
-                    .font(.callout.weight(.semibold))
-                Text("\(finished)/\(total)")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                if let active = session.activeItem, let fraction = active.fraction, !session.isFinished {
-                    Text("\(Int((fraction * 100).rounded()))%")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        Group {
+            if let fraction {
+                GeometryReader { bounds in
+                    Capsule().fill(.secondary.opacity(0.16))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Color.pearAccent)
+                                .frame(width: bounds.size.width * fraction)
+                        }
                 }
-                Spacer()
-                if !session.isFinished {
-                    Button(session.stopRequested ? "正在停止" : "停止后续", action: onCancel)
-                        .controlSize(.small).disabled(session.stopRequested)
-                }
-                Button {
-                    // While a run is active the card can only be collapsed:
-                    // hiding it would leave the user without any progress view.
-                    if session.isFinished { onDismiss() } else { expanded.toggle() }
-                } label: {
-                    Image(systemName: session.isFinished ? "xmark" : (expanded ? "chevron.up" : "chevron.down"))
-                        .font(.caption)
-                }
-                .buttonStyle(.borderless)
-                .help(session.isFinished ? "关闭" : (expanded ? "收起" : "展开"))
+                .accessibilityElement(children: .ignore)
+                .accessibilityValue(percent(fraction))
+            } else {
+                ProgressView().progressViewStyle(.linear).controlSize(.small)
+                    .scaleEffect(x: 1, y: 0.45)
             }
-            if !session.isFinished {
-                ProgressView(value: session.overallFraction, total: 1)
-                    .progressViewStyle(.linear)
-                    .frame(maxWidth: .infinity)
-                if let active = session.activeItem {
-                    Text(activeMessage(active))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .frame(height: 2.5)
+        .accessibilityLabel(label)
+        .allowsHitTesting(false)
+    }
+}
+
+struct SparkleQueueSummary: View {
+    let session: BulkUpgradeSession
+    let onStop: () -> Void
+
+    var body: some View {
+        let fraction = session.overallFraction
+        HStack(spacing: 10) {
+            Image(systemName: session.group.symbol)
+            Text(session.group.title).font(.headline).foregroundStyle(.primary)
+            Spacer()
+            Text("已处理 \(session.completedCount)/\(session.items.count)")
+            Text(percent(fraction)).frame(width: 38, alignment: .trailing)
+            Button(session.stopRequested ? "正在停止" : "停止后续", action: onStop)
+                .controlSize(.small)
+                .disabled(session.stopRequested || !session.items.contains { $0.state == .waiting })
+                .help("当前应用完成后停止，跳过剩余应用")
+                .accessibilityIdentifier("sparkle-stop")
+        }
+        .font(.callout.monospacedDigit())
+        .foregroundStyle(.secondary)
+        .frame(height: 30)
+        .overlay(alignment: .bottom) {
+            SparkleProgressLine(fraction: fraction, label: "Sparkle 总进度")
+        }
+        .accessibilityIdentifier("sparkle-total")
+    }
+}
+
+struct SparkleRowProgress: View {
+    let item: BulkUpgradeItem
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            HStack(spacing: 5) {
+                Text(item.phase).fontWeight(.medium)
+                if let fraction = item.fraction {
+                    Text(percent(fraction)).foregroundStyle(Color.pearAccent)
                 }
             }
-            if expanded {
+            if !item.message.isEmpty {
+                Text(item.message).foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .help([item.phase, item.message].filter { !$0.isEmpty }.joined(separator: " · "))
+        .accessibilityIdentifier("sparkle-progress-\(item.id)")
+    }
+}
+
+struct SparkleRowStatus: View {
+    let item: BulkUpgradeItem
+    var body: some View {
+        Group {
+            switch item.state {
+            case .waiting: Label("等待", systemImage: "clock").foregroundStyle(.secondary)
+            case .succeeded: Label("已更新", systemImage: "checkmark.circle.fill").foregroundStyle(Color.pearAccent)
+            case .failed: Label("失败", systemImage: "exclamationmark.circle").foregroundStyle(Color.libraryWarning)
+            case .skipped: Label("跳过", systemImage: "minus.circle").foregroundStyle(.secondary)
+            case .running: EmptyView()
+            }
+        }.font(.callout).lineLimit(1).help(item.message.isEmpty ? item.state.title : item.message)
+    }
+}
+
+/// The automatic recheck can remove installed apps from the list. Keep
+/// their outcomes accessible from the status bar until dismissed.
+struct SparkleResult: View {
+    let session: BulkUpgradeSession
+    let dismiss: () -> Void
+    @State private var showDetails = false
+
+    private var summary: String {
+        if let item = session.singleItem { return "\(item.name) 更新\(item.state.title)" }
+        let successes = session.items.filter { $0.state == .succeeded }.count
+        let skipped = session.items.count - successes - session.failureCount
+        var text = "已更新 \(successes) 个"
+        if session.failureCount > 0 { text += "，失败 \(session.failureCount) 个" }
+        if skipped > 0 { text += "，跳过 \(skipped) 个" }
+        return text
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button { showDetails.toggle() } label: {
+                Label(summary, systemImage: session.failureCount > 0 ? "exclamationmark.circle" : "checkmark.circle")
+                    .foregroundStyle(session.failureCount > 0 ? Color.libraryWarning : Color.pearAccent)
+                    .lineLimit(1)
+            }
+            .help("查看更新结果")
+            .popover(isPresented: $showDetails) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         ForEach(session.items) { item in
                             VStack(alignment: .leading, spacing: 3) {
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Image(systemName: symbol(for: item.state))
-                                        .foregroundStyle(color(for: item.state)).font(.caption)
-                                    Text(item.name).font(.caption)
-                                    Spacer(minLength: 4)
-                                    Text(item.state.title)
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                HStack {
+                                    Text(item.name).fontWeight(.medium)
+                                    Spacer()
+                                    SparkleRowStatus(item: item)
                                 }
-                                if item.isActive {
-                                    if let fraction = item.fraction {
-                                        ProgressView(value: fraction, total: 1).progressViewStyle(.linear)
-                                    } else {
-                                        ProgressView().progressViewStyle(.linear).controlSize(.small)
-                                    }
-                                    Text(activeMessage(item)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                } else if !item.message.isEmpty {
-                                    Text(item.message).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                }
+                                Text(item.message).font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                             }
                         }
-                    }.padding(.vertical, 2)
-                }.frame(maxHeight: 160)
-                if !session.note.isEmpty {
-                    Text(session.note).font(.caption2).foregroundStyle(.secondary)
-                }
+                    }.padding()
+                }.frame(width: 340).frame(maxHeight: 260)
             }
-        }
-        .padding(.horizontal, 18).padding(.vertical, 12)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 14).padding(.bottom, 8)
-    }
-
-    private func activeMessage(_ item: BulkUpgradeItem) -> String {
-        item.phase.isEmpty ? item.message : "\(item.phase) · \(item.message)"
-    }
-
-    private func symbol(for state: BulkUpgradeItemState) -> String {
-        switch state {
-        case .waiting: "circle.dotted"
-        case .running: "arrow.triangle.2.circlepath"
-        case .succeeded: "checkmark.circle.fill"
-        case .failed: "xmark.octagon.fill"
-        case .skipped: "minus.circle"
-        }
-    }
-
-    private func color(for state: BulkUpgradeItemState) -> Color {
-        switch state {
-        case .waiting: .secondary
-        case .running: .secondary
-        case .succeeded: .green
-        case .failed: .orange
-        case .skipped: .secondary
-        }
+            Button("关闭更新结果", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly)
+        }.buttonStyle(.plain)
     }
 }

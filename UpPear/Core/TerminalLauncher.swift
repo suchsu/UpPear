@@ -40,20 +40,32 @@ enum TerminalLauncher {
             title = "交给 Homebrew 管理"
         default: return nil
         }
-        return makePlan(title: title, executable: command.executable, arguments: command.arguments, packages: [name])
+        return makePlan(title: title, executable: command.executable, commands: [command.arguments], packages: [name])
     }
 
     static func brewUpgradePlan(records: [UpdateRecord]) -> Plan? {
         let targets = BulkUpgradePlanner.brewTargets(in: records)
-        guard let executable = targets.first?.brewExecutable else { return nil }
+        guard let executable = targets.first?.brewExecutable,
+              targets.allSatisfy({ $0.brewExecutable == executable }) else { return nil }
+        // Never issue an unqualified upgrade, even when all targets were excluded.
+        // Keep the namespaces separate when a formula and cask share a name.
+        var commands: [[String]] = []
+        for source in [UpdateSource.homebrewFormula, .homebrewCask] {
+            let names = targets.filter { $0.source == source }.compactMap(\.packageName)
+            if !names.isEmpty {
+                commands.append(["upgrade", source == .homebrewCask ? "--cask" : "--formula"] + names)
+            }
+        }
+        guard !commands.isEmpty else { return nil }
         let lines = targets.map { "\($0.name)  \($0.installedVersion) → \($0.availableVersion ?? "最新版")" }
-        return makePlan(title: "Homebrew 批量升级", executable: executable, arguments: ["upgrade"],
+        return makePlan(title: "Homebrew 批量升级", executable: executable, commands: commands,
                         packages: targets.compactMap(\.packageName), lines: lines)
     }
 
-    private static func makePlan(title: String, executable: URL, arguments: [String],
+    private static func makePlan(title: String, executable: URL, commands: [[String]],
                                  packages: [String], lines: [String] = []) -> Plan {
-        let command = ([executable.path] + arguments).map(shellQuote).joined(separator: " ")
+        let command = commands.map { ([executable.path] + $0).map(shellQuote).joined(separator: " ") }
+            .joined(separator: " && ")
         let summary = lines.map { "printf '  · %s\\n' " + shellQuote($0) }.joined(separator: "\n")
         // zsh reserves $status. Preserve the real exit code, including SIGINT,
         // and wait for Return even if Terminal closes successful shells.

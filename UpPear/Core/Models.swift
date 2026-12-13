@@ -94,6 +94,7 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     public var releaseDate: String?
     public var foundInRegion: String?
     public var adamID: UInt64?
+    var sparkleInformationOnly: Bool?
     public var isPreRelease: Bool
     public var packageName: String?
     public var brewExecutable: URL?
@@ -111,6 +112,11 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     public var custom: CustomSourceInfo?
     public var managedComponents: [AppInfo]?
     var caskReference: CaskReference?
+    // A shared cask may also install an app whose effective source is Sparkle.
+    // Preserve that conflict across merging and snapshot reloads.
+    var excludedCasks: [String]?
+    // One level of original probe results, before automatic resolution or skips.
+    var channelCandidates: [UpdateRecord]?
     public var statusTitle: String {
         if source == .appStore, [.failed, .unverified].contains(state), let issue = appStoreQuery?.issue { return issue.title }
         if state == .managed { return "由 \(source.title) 管理" }
@@ -160,6 +166,71 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     }
 }
 
+extension UpdateRecord {
+    var canConfigureChannel: Bool {
+        guard let app, !app.isAppStore, !app.isSetapp, !app.wrapped,
+              !app.bundleIdentifier.isEmpty, state != .skipped else { return false }
+        switch source {
+        case .homebrewCask, .sparkle, .github, .electron, .vendor, .custom, .unsupported, .caskReference:
+            return true
+        default: return false
+        }
+    }
+
+    var channelIdentity: String {
+        [id, app?.bundleIdentifier ?? "", app?.teamIdentifier ?? ""].map { "\($0.utf8.count):\($0)" }.joined()
+    }
+
+    var channelID: String {
+        switch source {
+        case .custom: return "custom:" + (custom?.ruleID ?? "")
+        case .github: return "github:" + (github?.binding.repository.slug.lowercased() ?? "")
+        case .homebrewCask: return "cask:" + (packageName ?? "")
+        default: return source.rawValue
+        }
+    }
+
+    var channelTitle: String {
+        if let custom { return custom.ruleName }
+        if let github { return "GitHub · " + github.binding.repository.slug }
+        return source.title
+    }
+
+    var isAvailableChannel: Bool {
+        guard canConfigureChannel, state == .current || state == .updateAvailable else { return false }
+        switch source {
+        case .homebrewCask:
+            return !isPinned && brewExecutable != nil && packageName.map(ActionResolver.validPackageName) == true
+        case .sparkle: return app?.feedURL != nil
+        case .github: return github?.assetName != nil
+        case .custom: return custom != nil
+        case .vendor, .electron: return true
+        default: return false
+        }
+    }
+
+    func choosing(channel: String?) -> Self {
+        guard let channel, canConfigureChannel, let app else { return self }
+        let candidates = channelCandidates ?? [self]
+        var result: Self
+        if let candidate = candidates.first(where: { $0.channelID == channel }) {
+            // A failed explicit choice stays failed. Never install from a different source.
+            result = candidate
+        } else {
+            result = UpdateRecord(app: app, source: .unsupported, state: .unverified,
+                                  detail: "所选渠道已不可用，请重新选择或恢复自动选择。")
+        }
+        result.channelCandidates = candidates
+        result.managedComponents = managedComponents
+        let excluded = candidates.compactMap { candidate -> String? in
+            guard candidate.source == .homebrewCask, candidate.channelID != result.channelID else { return nil }
+            return candidate.packageName
+        }
+        result.excludedCasks = excluded.isEmpty ? nil : excluded
+        return result
+    }
+}
+
 public struct CheckOptions: Sendable {
     public var primaryRegion: String
     public var includePreReleases: Bool
@@ -186,7 +257,8 @@ public struct ScanSnapshot: Codable, Sendable {
     // 7: refresh QQ and QwenWorkCN using their official update sources.
     // 8: recognize the international QwenWork desktop app.
     // 9: resolve embedded components and reference-only Cask matches.
-    public static let currentSchemaVersion = 9
+    // 10: retain update candidates for channel selection and Cask exclusions.
+    public static let currentSchemaVersion = 10
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]

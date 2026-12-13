@@ -106,7 +106,7 @@ struct GitHubSourceSheet: View {
                     .accessibilityIdentifier("github-preview")
                 Button("保存来源") {
                     guard let binding = previewBinding else { return }
-                    model.saveGitHubBinding(binding, preview: preview); dismiss()
+                    model.saveGitHubBinding(binding); dismiss()
                 }.buttonStyle(.borderedProminent).disabled(previewBinding == nil || checking)
                     .accessibilityIdentifier("github-save")
             }

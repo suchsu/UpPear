@@ -9,18 +9,21 @@ struct RecordDetail: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 10) {
-                    Image(nsImage: model.icon(for: record)).resizable().scaledToFit().frame(width: 64, height: 64)
-                    Text(record.name).font(.title2.bold()).textSelection(.enabled)
-                    Label(record.statusTitle, systemImage: record.state == .updateAvailable ? "arrow.up.circle" : "info.circle")
-                        .font(.callout).foregroundStyle(record.state == .failed ? .orange : .secondary)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 14) {
+                    Image(nsImage: model.icon(for: record)).resizable().scaledToFit().frame(width: 56, height: 56)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(record.name).font(.title2.bold()).textSelection(.enabled)
+                        Text(record.statusTitle).font(.callout)
+                            .foregroundStyle(record.state == .failed ? Color.orange : .secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                    GridRow { Text("更新来源").foregroundStyle(.secondary); Text(record.source.title) }
+                    GridRow { Text("更新渠道").foregroundStyle(.secondary); channelMenu }
                     GridRow { Text("已安装").foregroundStyle(.secondary); Text(record.installedVersion.isEmpty ? "未知" : record.installedVersion) }
                     if let version = record.availableVersion {
-                        GridRow { Text(record.source == .steam ? "分支构建" : "源中版本").foregroundStyle(.secondary); Text(version) }
+                        GridRow { Text(record.source == .steam ? "分支构建" : "来源版本").foregroundStyle(.secondary); Text(version) }
                     }
                 }.font(.callout).textSelection(.enabled)
                 if let info = record.popClip, let compatibility = info.compatibility {
@@ -42,18 +45,12 @@ struct RecordDetail: View {
                     }
                 }
                 primaryActions
+                if case .sparkleInstall = ActionResolver.action(for: record) {
+                    Text("更新时应用可能会退出并重新打开，请先保存工作。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if let reference = record.caskReference, record.state != .skipped {
                     adoptionSection(reference)
-                }
-                if [.unsupported, .caskReference].contains(record.source), let app = record.app, !app.isAppStore, !app.isSetapp {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Button("指定 GitHub 来源…") { showGitHubSource = true }
-                            .disabled(model.isChecking || model.isUpgrading)
-                            .accessibilityIdentifier("github-edit-source")
-                        Button("配置自定义来源…") { showCustomSource = true }
-                            .disabled(model.isChecking || model.isUpgrading)
-                            .accessibilityIdentifier("custom-edit-source")
-                    }.buttonStyle(.bordered)
                 }
                 DisclosureGroup("详细信息") {
                     Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
@@ -135,6 +132,20 @@ struct RecordDetail: View {
         .sheet(isPresented: $showCustomSource) { CustomSourceSheet(record: record, model: model) }
     }
 
+    @ViewBuilder private var channelMenu: some View {
+        if record.canConfigureChannel {
+            Menu {
+                ChannelCommands(record: record, model: model,
+                                github: { showGitHubSource = true }, custom: { showCustomSource = true })
+            } label: {
+                Text(record.source == .unsupported ? "选择渠道…" : record.channelTitle)
+            }.disabled(model.isChecking || model.isUpgrading || !model.pendingSparkleBulk.isEmpty)
+                .accessibilityIdentifier("record-update-channel")
+        } else {
+            Text(record.source.title)
+        }
+    }
+
     private func adoptionSection(_ reference: CaskReference) -> some View {
         let status = CaskAdoption.availability(record)
         return VStack(alignment: .leading, spacing: 6) {
@@ -151,7 +162,11 @@ struct RecordDetail: View {
     private var primaryActions: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
-                if model.skippedVersions[record.id] != nil {
+                if record.state == .skipped {
+                    Button("恢复自动检查") { model.toggleIgnored(record) }
+                        .buttonStyle(.borderedProminent).tint(.green)
+                        .disabled(model.isChecking || model.isUpgrading)
+                } else if model.skippedVersions[record.id] != nil {
                     Button("恢复此更新") { model.restoreSkippedUpdate(record) }
                         .buttonStyle(.borderedProminent).tint(.green)
                         .disabled(model.isChecking || model.isUpgrading)
@@ -171,33 +186,10 @@ struct RecordDetail: View {
                     }
                 }
                 Menu {
-                    if model.skippedVersions[record.id] == nil, SkippedUpdate(record: record) != nil {
-                        Button("跳过此更新") { model.skipUpdate(record) }
-                            .disabled(model.isChecking || model.isUpgrading)
-                            .accessibilityIdentifier("record-skip-update")
-                    }
-                    Button(model.ignoredIDs.contains(record.id) ? "恢复自动检查" : "忽略此项目") { model.toggleIgnored(record) }
-                        .disabled(model.isChecking || model.isUpgrading)
-                    if let app = record.app {
-                        if !app.isAppStore, !app.isSetapp, [.github, .electron].contains(record.source) {
-                            Button(record.github == nil ? "指定 GitHub 来源…" : "修改 GitHub 来源…") { showGitHubSource = true }
-                                .disabled(model.isChecking || model.isUpgrading)
-                                .accessibilityIdentifier("github-edit-source")
-                        }
-                        if !app.isAppStore, !app.isSetapp, record.source == .custom {
-                            Button("修改自定义来源…") { showCustomSource = true }
-                                .disabled(model.isChecking || model.isUpgrading)
-                                .accessibilityIdentifier("custom-edit-source")
-                        }
-                        Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([app.path]) }
-                    }
-                    if let info = record.popClip {
-                        Button("在 Finder 中显示扩展") { NSWorkspace.shared.activateFileViewerSelecting([info.packageURL]) }
-                        Button("安装后重新检查") { model.checkNow() }.disabled(model.isChecking || model.isUpgrading)
-                    }
+                    RecordCommands(record: record, model: model)
                 } label: {
                     Image(systemName: "ellipsis.circle")
-                }.menuStyle(.borderlessButton).fixedSize().help("更多操作")
+                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("更多操作")
             }
             if let skipped = model.skippedVersions[record.id] {
                 Label("已跳过 \(skipped.displayVersion)", systemImage: "forward.end")
@@ -233,5 +225,63 @@ struct RecordDetail: View {
             .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&lt;", with: "<")
             .replacingOccurrences(of: "&gt;", with: ">").replacingOccurrences(of: "&nbsp;", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+struct ChannelCommands: View {
+    let record: UpdateRecord
+    @Bindable var model: UpdateModel
+    let github: () -> Void
+    let custom: () -> Void
+
+    var body: some View {
+        let choices = model.channelOptions(for: record)
+        let selected = model.preferredChannels[record.channelIdentity]
+        Group {
+            if choices.count > 1 || selected != nil || choices.contains(where: { $0.channelID != record.channelID }) {
+                Button { model.selectChannel(nil, for: record) } label: {
+                    if selected == nil { Label("自动选择", systemImage: "checkmark") }
+                    else { Text("自动选择") }
+                }
+                ForEach(choices, id: \.channelID) { option in
+                    let title = option.channelTitle + " · " + (option.availableVersion ?? option.statusTitle)
+                    Button { model.selectChannel(option.channelID, for: record) } label: {
+                        if selected == option.channelID { Label(title, systemImage: "checkmark") }
+                        else { Text(title) }
+                    }
+                }
+                Divider()
+            }
+            Button(record.github == nil ? "指定 GitHub 来源…" : "修改 GitHub 来源…") { github() }
+                .accessibilityIdentifier("github-edit-source")
+            Button(record.custom == nil ? "配置自定义来源…" : "修改自定义来源…") { custom() }
+                .accessibilityIdentifier("custom-edit-source")
+        }
+        .disabled(model.isChecking || model.isUpgrading || !model.pendingSparkleBulk.isEmpty)
+    }
+}
+
+struct RecordCommands: View {
+    let record: UpdateRecord
+    @Bindable var model: UpdateModel
+
+    var body: some View {
+        if model.skippedVersions[record.id] != nil {
+            Button("恢复此更新") { model.restoreSkippedUpdate(record) }
+                .disabled(model.isChecking || model.isUpgrading)
+        } else if SkippedUpdate(record: record) != nil {
+            Button("跳过此更新") { model.skipUpdate(record) }
+                .disabled(model.isChecking || model.isUpgrading)
+                .accessibilityIdentifier("record-skip-update")
+        }
+        Button(model.ignoredIDs.contains(record.id) ? "恢复自动检查" : "忽略此项目") { model.toggleIgnored(record) }
+            .disabled(model.isChecking || model.isUpgrading)
+        if let app = record.app {
+            Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([app.path]) }
+        }
+        if let info = record.popClip {
+            Button("在 Finder 中显示扩展") { NSWorkspace.shared.activateFileViewerSelecting([info.packageURL]) }
+            Button("安装后重新检查") { model.checkNow() }.disabled(model.isChecking || model.isUpgrading)
+        }
     }
 }

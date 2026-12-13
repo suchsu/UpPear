@@ -25,6 +25,7 @@ final class UpdateModel {
     var notifyNewUpdates: Bool { didSet { defaults.set(notifyNewUpdates, forKey: "notifyNewUpdates") } }
     var ignoredIDs: Set<String>
     private(set) var skippedVersions: [String: SkippedUpdate]
+    private(set) var preferredChannels: [String: String]
     private(set) var githubBindings: [GitHubSourceBinding]
     private(set) var customRules: [CustomSourceRule]
     private(set) var appLocations: [AppLocationEntry]
@@ -42,11 +43,43 @@ final class UpdateModel {
     @ObservationIgnored private var lastCatalogAttempt: Date?
     @ObservationIgnored private var icons: [String: NSImage] = [:]
     @ObservationIgnored private var bulkCancelled = false
+    typealias SparkleInstaller = @MainActor (AppInfo, URL, Bool, @escaping @MainActor (SparkleInstallProgress) -> Void) async -> SparkleInstallOutcome
+    @ObservationIgnored var installSparkle: SparkleInstaller = { app, feed, prereleases, progress in
+        guard let current = AppScanner.getAppInfo(atPath: app.path),
+              SourceDiscovery.identify(current) == app, current.feedURL == feed else {
+            return SparkleInstallOutcome(name: app.appName, succeeded: false, message: "应用或更新源已变化，请重新检查。")
+        }
+        return await SparkleInstallRunner.install(app: app, feedURL: feed,
+                                                  includePreReleases: prereleases, progress: progress)
+    }
+    @ObservationIgnored var refreshAfterInstall: @MainActor (UpdateModel) -> Void = { $0.checkNow() }
     @ObservationIgnored private let appStoreChecker: @Sendable (AppInfo, String, Bool) async -> UpdateRecord
     @ObservationIgnored private var appStoreRetries: [String: (UUID, Task<Void, Never>)] = [:]
 
+    private func resolvedRecords(_ records: [UpdateRecord]) -> [UpdateRecord] {
+        guard !preferredChannels.isEmpty else { return records }
+        return records.map { $0.choosing(channel: preferredChannels[$0.channelIdentity]) }
+    }
+
+    func channelOptions(for record: UpdateRecord) -> [UpdateRecord] {
+        guard record.canConfigureChannel else { return [] }
+        return (record.channelCandidates ?? [record]).filter(\.isAvailableChannel)
+            .sorted { $0.channelTitle.localizedStandardCompare($1.channelTitle) == .orderedAscending }
+    }
+
+    func selectChannel(_ channel: String?, for record: UpdateRecord) {
+        guard !isChecking, !isUpgrading, pendingSparkleBulk.isEmpty, record.canConfigureChannel,
+              let original = snapshot?.records.first(where: { $0.channelIdentity == record.channelIdentity }),
+              original.canConfigureChannel, !ignoredIDs.contains(record.id) else { return }
+        if let channel, !channelOptions(for: original).contains(where: { $0.channelID == channel }) { return }
+        preferredChannels[record.channelIdentity] = channel
+        defaults.set(preferredChannels, forKey: "preferredChannels")
+        skippedVersions = UpdateSkipPolicy.retaining(skippedVersions, after: resolvedRecords(snapshot?.records ?? []))
+        persistSkippedVersions()
+    }
+
     private func displayRecords(_ records: [UpdateRecord], includeExpired: Bool = false) -> [UpdateRecord] {
-        let safe = records.map { record in
+        let safe = resolvedRecords(records).map { record in
             var record = AppStoreSnapshotPolicy.display(record, observedAt: snapshot?.completedAt ?? Date())
             if ignoredIDs.contains(record.id) {
                 record.state = .skipped
@@ -93,6 +126,7 @@ final class UpdateModel {
         matchManualCasks = defaults.object(forKey: "matchManualCasks") as? Bool ?? true
         catalogUpdatedAt = catalogCache.updatedAt
         self.appStoreChecker = appStoreChecker
+        preferredChannels = defaults.dictionary(forKey: "preferredChannels") as? [String: String] ?? [:]
         githubBindings = defaults.data(forKey: "githubSourceBindings").flatMap {
             try? JSONDecoder().decode([GitHubSourceBinding].self, from: $0)
         } ?? []
@@ -128,7 +162,7 @@ final class UpdateModel {
         }
         if !matchManualCasks { clearCatalog() }
         skippedVersions = skippedVersions.filter { !ignoredIDs.contains($0.key) }
-        skippedVersions = UpdateSkipPolicy.retaining(skippedVersions, after: snapshot?.records ?? [])
+        skippedVersions = UpdateSkipPolicy.retaining(skippedVersions, after: resolvedRecords(snapshot?.records ?? []))
     }
 
     func start() {
@@ -180,10 +214,10 @@ final class UpdateModel {
                 }
                 try Task.checkCancellation()
                 let previous = self.snapshot
-                self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: result.records)
+                self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: self.resolvedRecords(result.records))
                 self.persistSkippedVersions()
                 self.snapshot = result
-                for info in result.records.compactMap(\.github) where info.binding.manuallySelected {
+                for info in result.records.flatMap({ $0.channelCandidates ?? [$0] }).compactMap(\.github) where info.binding.manuallySelected {
                     if let index = self.githubBindings.firstIndex(where: { $0.id == info.binding.id }) {
                         self.githubBindings[index] = info.binding
                     }
@@ -270,7 +304,7 @@ final class UpdateModel {
                         detail: "没有可核实的 Cask 版本参考。")
                 }
             }
-            self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: updated.records)
+            self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: self.resolvedRecords(updated.records))
             self.persistSkippedVersions()
             self.snapshot = updated
             self.persist(updated)
@@ -323,7 +357,7 @@ final class UpdateModel {
                 replacement.appStoreQuery?.isCached = true
             }
             updated.records[index] = replacement
-            self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: updated.records)
+            self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: self.resolvedRecords(updated.records))
             self.persistSkippedVersions(); self.snapshot = updated; self.persist(updated)
             self.notifyIfNeeded(updated, previous: previous)
         }
@@ -370,6 +404,17 @@ final class UpdateModel {
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
                 if let error { Task { @MainActor in self?.errorMessage = error.localizedDescription } }
             }
+        case .sparkleInstall:
+            guard pendingSparkleBulk.isEmpty, !isBulkRunning,
+                  let target = bulkTargets(for: .sparkle).first(where: { $0.id == record.id }),
+                  target.app == record.app, target.availableVersion == record.availableVersion,
+                  target.availableBuild == record.availableBuild else {
+                errorMessage = "更新信息已变化，请重新检查。"
+                return
+            }
+            errorMessage = nil
+            noticeMessage = nil
+            runSparkleInstall([target])
         case .brewUpgrade(let command):
             openTerminal(for: record, command: command)
         case .extensionDownload(let url), .officialPage(let url), .customEntry(let url), .steam(let url):
@@ -443,7 +488,7 @@ final class UpdateModel {
                 if !outcome.didPostGesture { self?.errorMessage = outcome.message }
             }
         case .homebrew:
-            guard let plan = TerminalLauncher.brewUpgradePlan(records: bulkTargets(for: .homebrew)) else {
+            guard let plan = TerminalLauncher.brewUpgradePlan(records: records) else {
                 errorMessage = BulkUpgradeError.noTargets.localizedDescription; return
             }
             openTerminal(plan)
@@ -464,7 +509,17 @@ final class UpdateModel {
         }
         // Establish the session before clearing the sheet binding. Otherwise a
         // dismissal can be interpreted as cancellation before targets are used.
-        runSparkleBulk(targets)
+        let current = bulkTargets(for: .sparkle)
+        guard !isChecking, !isUpgrading, targets.count == current.count,
+              zip(targets, current).allSatisfy({ old, new in
+                  old.id == new.id && old.app == new.app && old.availableVersion == new.availableVersion
+                      && old.availableBuild == new.availableBuild
+              }) else {
+            pendingSparkleBulk = []
+            errorMessage = "升级列表已变化，请重新确认。"
+            return
+        }
+        runSparkleInstall(current)
         pendingSparkleBulk = []
     }
 
@@ -476,16 +531,15 @@ final class UpdateModel {
         // interrupted safely. Finish the active item and stop the queue.
         bulkCancelled = true
         bulkSession?.stopRequested = true
-        bulkSession?.note = "当前项目完成后将停止，剩余项目不会升级。"
     }
 
-    private func runSparkleBulk(_ targets: [UpdateRecord]) {
+    private func runSparkleInstall(_ targets: [UpdateRecord]) {
+        let prereleases = includePreReleases
         bulkCancelled = false
         isUpgrading = true
-        upgradingName = "Sparkle 批量升级"
+        upgradingName = targets.count == 1 ? targets[0].name : "Sparkle 批量升级"
         bulkSession = BulkUpgradeSession(group: .sparkle,
-            items: targets.map { BulkUpgradeItem(id: $0.id, name: $0.name) },
-            note: "按顺序逐个安装；正在运行的应用可能会退出并重新打开。")
+            items: targets.map { BulkUpgradeItem(id: $0.id, name: $0.name) })
         Task { [weak self] in
             guard let self else { return }
             for (index, record) in targets.enumerated() {
@@ -497,15 +551,11 @@ final class UpdateModel {
                 }
                 self.bulkSession?.items[index].state = .running
                 self.bulkSession?.items[index].phase = "准备中"
-                self.bulkSession?.items[index].message = ""
-                self.bulkSession?.items[index].fraction = nil
-                let outcome = await SparkleInstallRunner.install(
-                    app: app, feedURL: feed, includePreReleases: self.includePreReleases) { [weak self] update in
-                        guard let self else { return }
-                        self.bulkSession?.items[index].phase = update.phase
-                        self.bulkSession?.items[index].message = update.detail
-                        self.bulkSession?.items[index].fraction = update.fraction
-                    }
+                let outcome = await self.installSparkle(app, feed, prereleases) { [weak self] update in
+                    guard let self, self.bulkSession?.items.indices.contains(index) == true,
+                          self.bulkSession?.items[index].id == record.id else { return }
+                    self.bulkSession?.items[index].apply(update)
+                }
                 self.bulkSession?.items[index].state = outcome.succeeded ? .succeeded : .failed
                 self.bulkSession?.items[index].message = outcome.message
                 if outcome.succeeded { self.bulkSession?.items[index].fraction = 1 }
@@ -520,8 +570,7 @@ final class UpdateModel {
             }
             self.isUpgrading = false
             self.upgradingName = nil
-            if self.bulkCancelled { self.noticeMessage = "已停止后续升级，当前项目的结果见进度记录。" }
-            self.checkNow()
+            self.refreshAfterInstall(self)
         }
     }
 
@@ -611,19 +660,14 @@ final class UpdateModel {
         GitHubSourceBinding.resolve(githubBindings, apps: [app])[app.id]
     }
 
-    func saveGitHubBinding(_ binding: GitHubSourceBinding, preview: UpdateRecord? = nil) {
+    func saveGitHubBinding(_ binding: GitHubSourceBinding) {
         guard !isChecking, !isUpgrading else { return }
         githubBindings.removeAll { $0.id == binding.id || $0.installationPath == binding.installationPath }
         githubBindings.append(binding)
         persistGitHubBindings()
-        if let preview, preview.id == binding.installationPath,
-           preview.github?.binding.id == binding.id {
-            replaceRecord(preview)
-        } else if let app = snapshot?.records.first(where: { $0.id == binding.installationPath })?.app {
-            var pending = UpdateRecord(app: app, source: .github, state: .unverified, detail: "尚未检查。")
-            pending.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: "用户指定")
-            replaceRecord(pending)
-        }
+        // Rebuild the full candidate set so a saved binding cannot erase the
+        // original Homebrew ownership or a second available channel.
+        checkNow()
     }
 
     func removeGitHubBinding(for app: AppInfo) {
@@ -631,18 +675,7 @@ final class UpdateModel {
         let id = githubBinding(for: app)?.id
         githubBindings.removeAll { $0.installationPath == app.id || $0.id == id }
         persistGitHubBindings()
-        replaceRecord(SourceDiscovery.pendingRecord(for: app))
-    }
-
-    private func replaceRecord(_ record: UpdateRecord) {
-        guard var updated = snapshot, let index = updated.records.firstIndex(where: { $0.id == record.id }) else { return }
-        var record = record
-        record.managedComponents = updated.records[index].managedComponents
-        updated.records[index] = record
-        skippedVersions.removeValue(forKey: record.id)
-        persistSkippedVersions()
-        snapshot = updated
-        persist(updated)
+        checkNow()
     }
 
     private func persistGitHubBindings() {

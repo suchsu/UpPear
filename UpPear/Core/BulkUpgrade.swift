@@ -5,7 +5,7 @@
 import Foundation
 
 public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
-    case appStore, homebrew, sparkle, other
+    case sparkle, homebrew, appStore, other
 
     public var id: String { rawValue }
 
@@ -31,9 +31,9 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
 
     public var bulkTitle: String {
         switch self {
-        case .appStore: "全部升级"
-        case .homebrew: "全部升级"
-        case .sparkle: "全部升级"
+        case .appStore: "打开更新页"
+        case .homebrew: "终端升级"
+        case .sparkle: "批量升级"
         case .other: ""
         }
     }
@@ -41,7 +41,7 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
     public var bulkHelp: String {
         switch self {
         case .appStore: "打开 App Store 的更新页面，并模拟触控板下拉刷新"
-        case .homebrew: "在可见的终端窗口中执行 brew upgrade"
+        case .homebrew: "在终端中仅指定本组可升级的 Homebrew 软件包"
         case .sparkle: "依次使用各应用自己的 Sparkle 更新源安装，应用会被退出并重新打开"
         case .other: ""
         }
@@ -88,8 +88,7 @@ public struct BulkUpgradeItem: Identifiable, Sendable {
     public let name: String
     public var state: BulkUpgradeItemState
     public var message: String
-    /// Download/extraction progress of the running item, 0...1. Nil means the
-    /// current stage has no measurable progress (e.g. waiting for the server).
+    /// Cumulative installation progress. Nil until the first measurement.
     public var fraction: Double?
     public var phase: String
 
@@ -103,6 +102,16 @@ public struct BulkUpgradeItem: Identifiable, Sendable {
     }
 
     public var isActive: Bool { state == .running }
+
+    mutating func apply(_ update: SparkleInstallProgress) {
+        guard isActive else { return }
+        phase = update.phase.rawValue
+        message = update.detail
+        // A retry or a revised content length must not rewind the bar.
+        if let next = update.installationFraction {
+            fraction = max(fraction ?? 0, next)
+        }
+    }
 }
 
 public struct BulkUpgradeSession: Sendable {
@@ -111,6 +120,13 @@ public struct BulkUpgradeSession: Sendable {
     public var isFinished: Bool
     public var stopRequested: Bool = false
     public var note: String
+
+    public var singleItem: BulkUpgradeItem? { items.count == 1 ? items.first : nil }
+
+    public var title: String {
+        if let item = singleItem { return "更新 " + item.name }
+        return group.title + " 批量升级"
+    }
 
     public var completedCount: Int { items.filter { [.succeeded, .failed, .skipped].contains($0.state) }.count }
     public var failureCount: Int { items.filter { $0.state == .failed }.count }
@@ -161,15 +177,30 @@ public enum BulkUpgradePlanner {
     /// disk at once is a reliable way to corrupt an app bundle.
     public static func sparkleTargets(in records: [UpdateRecord]) -> [UpdateRecord] {
         records.filter { record in
-            record.source == .sparkle && record.state == .updateAvailable
-                && record.app != nil && record.app?.feedURL != nil
+            guard record.source == .sparkle else { return false }
+            if case .sparkleInstall = ActionResolver.action(for: record) { return true }
+            return false
         }
     }
 
     public static func brewTargets(in records: [UpdateRecord]) -> [UpdateRecord] {
-        records.filter { record in
-            if case .brewUpgrade = ActionResolver.action(for: record) { return true }
-            return false
+        // Always evaluate exclusions against the complete, resolved inventory.
+        // A cask can own multiple apps. One excluded app blocks the whole cask.
+        var excludedCasks = Set(records.flatMap { $0.excludedCasks ?? [] })
+        var candidates: [UpdateRecord] = []
+        for record in records {
+            if case .brewUpgrade = ActionResolver.action(for: record) {
+                candidates.append(record)
+            } else if record.source == .homebrewCask, let token = record.packageName,
+                      record.state != .current {
+                excludedCasks.insert(token)
+            }
+        }
+        var seen = Set<String>()
+        return candidates.filter { record in
+            guard let name = record.packageName,
+                  record.source != .homebrewCask || !excludedCasks.contains(name) else { return false }
+            return seen.insert(record.source.rawValue + ":" + name).inserted
         }
     }
 

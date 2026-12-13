@@ -117,7 +117,7 @@ struct CustomSourceSheet: View {
             }
             if let error { Text(error).font(.callout).foregroundStyle(.orange).textSelection(.enabled) }
             HStack {
-                if let app = record?.app, let existing = model.customRule(for: app) {
+                if record?.app != nil, let existing = model.customRules.first(where: { $0.id == draft.id }) {
                     Button("解除并删除这条规则") {
                         model.removeCustomRule(existing); dismiss()
                     }

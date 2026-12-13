@@ -11,14 +11,14 @@ struct UpPearApp: App {
     var body: some Scene {
         Window("UpPear", id: "main") {
             MainWindow(model: model)
-                .frame(minWidth: 940, minHeight: 600)
+                .frame(minWidth: 780, minHeight: 540)
                 .task {
                     delegate.isUpgradeInProgress = { model.isUpgrading }
                     selfUpdater.start(isUpgradeInProgress: { model.isUpgrading })
                     model.start()
                 }
         }
-        .defaultSize(width: 1160, height: 740)
+        .defaultSize(width: 1000, height: 700)
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("关于 UpPear") { delegate.showAbout() }

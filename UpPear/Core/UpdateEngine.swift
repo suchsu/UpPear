@@ -39,22 +39,30 @@ public enum UpdateEngine {
         var githubTargets: [(AppInfo, GitHubSourceBinding)] = []
         var electronTargets: [(AppInfo, ElectronConfiguration)] = []
         var customTargets: [(AppInfo, CustomSourceRule)] = []
+        var defaultRules: [String: String] = [:]
         var vendorTargets: [(AppInfo, VendorUpdateSource)] = []
         var discoveryErrors: [UpdateRecord] = []
-        for app in apps where !existingIDs.contains(app.id) && !app.isSetapp {
-            if let binding = bound[app.id] { githubTargets.append((app, binding)); continue }
-            if options.githubBindings.contains(where: { $0.installationPath == app.id }) ||
-               GitHubSourceBinding.requiresRelinking(options.githubBindings, app: app) {
-                discoveryErrors.append(UpdateRecord(app: app, source: .github, state: .unverified,
-                    detail: "安装位置或身份已变化，请重新确认 GitHub 来源。"))
-                continue
-            }
-            // A user rule is honoured before generic discovery: it is an
-            // explicit statement about where this app is updated from. Store,
-            // package manager and Sparkle ownership is resolved above.
-            if let rule = CustomSourceCatalog.rule(for: app, in: options.customRules) {
-                customTargets.append((app, rule))
-                continue
+        for app in apps where !app.isSetapp && !app.isAppStore && !microsoftIDs.contains(app.id) {
+            // Managed apps only receive user-configured probes with a precise identity.
+            // Never apply a broad name wildcard to a previously protected installation.
+            let managed = existingIDs.contains(app.id)
+            if !app.wrapped {
+                let rules = CustomSourceCatalog.rules(for: app, in: options.customRules)
+                if let preferred = CustomSourceCatalog.rule(for: app, in: rules) {
+                    defaultRules[app.id] = preferred.id
+                }
+                for rule in rules where rule.isEnabled && (!managed || !rule.installationPath.isEmpty ||
+                    rule.bundleIdentifierPattern == app.bundleIdentifier) {
+                    customTargets.append((app, rule))
+                }
+                if let binding = bound[app.id] {
+                    githubTargets.append((app, binding))
+                } else if options.githubBindings.contains(where: { $0.installationPath == app.id }) ||
+                            GitHubSourceBinding.requiresRelinking(options.githubBindings, app: app) {
+                    discoveryErrors.append(UpdateRecord(app: app, source: .github, state: .unverified,
+                        detail: "安装位置或身份已变化，请重新确认 GitHub 来源。"))
+                    continue
+                }
             }
             if let source = VendorUpdateSource(app: app) {
                 vendorTargets.append((app, source))
@@ -63,6 +71,7 @@ public enum UpdateEngine {
             do {
                 if let config = try ElectronConfiguration.read(app: app) {
                     if let repository = config.repository {
+                        guard bound[app.id] == nil else { continue }
                         var binding = GitHubSourceBinding(app: app, repository: repository,
                             evidence: "应用内标准 app-update 配置", manuallySelected: false)
                         binding.tagPrefix = config.tagPrefix
@@ -73,6 +82,8 @@ public enum UpdateEngine {
                         githubTargets.append((app, binding))
                     } else { electronTargets.append((app, config)) }
                 } else {
+                    // Inspect explicit app metadata only for previously unmatched apps.
+                    guard !managed, bound[app.id] == nil else { continue }
                     let explicit = SourceDiscovery.candidates(for: app).filter(\.isExplicitUpdateSource)
                     if explicit.count == 1, let candidate = explicit.first {
                         var binding = GitHubSourceBinding(app: app, repository: candidate.repository,
@@ -167,7 +178,7 @@ public enum UpdateEngine {
         records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7 + checked.8
         records += checked.9
         await progress(ScanProgress(options.matchManualCasks ? "正在核对应用归属和 Homebrew Cask 目录…" : "正在核对应用归属…"))
-        let fallback = await resolveFallback(records: merge(records: records), apps: allApps, cache: options.catalogCache,
+        let fallback = await resolveFallback(records: merge(records: records, defaultRules: defaultRules), apps: allApps, cache: options.catalogCache,
                                              matchManualCasks: options.matchManualCasks)
         try Task.checkCancellation()
         let merged = fallback.records.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -217,24 +228,41 @@ public enum UpdateEngine {
         return record
     }
 
-    static func merge(records: [UpdateRecord]) -> [UpdateRecord] {
+    static func merge(records: [UpdateRecord], defaultRules: [String: String] = [:]) -> [UpdateRecord] {
         let groups = Dictionary(grouping: records, by: \.id)
         return groups.values.compactMap { values in
-            if let mas = values.first(where: { $0.source == .appStore }) { return mas }
-            if let microsoft = values.first(where: { $0.source == .microsoftAutoUpdate }) { return microsoft }
-            let updates = values.filter { $0.state == .updateAvailable }
-            if !updates.isEmpty {
-                return updates.sorted {
-                    let first = Version(versionNumber: $0.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
-                    let second = Version(versionNumber: $1.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
-                    if first == second { return $0.source == .sparkle && $1.source != .sparkle }
-                    return first > second
-                }.first
-            }
-            if let current = values.first(where: { $0.state == .current }) { return current }
-            if let skipped = values.first(where: { $0.state == .skipped }) { return skipped }
-            return values.first(where: { $0.state == .failed }) ?? values.first
+            guard var chosen = preferredRecord(in: values, defaultRules: defaultRules) else { return nil }
+            guard values.count > 1, chosen.canConfigureChannel else { return chosen }
+            chosen.channelCandidates = values
+            return chosen.choosing(channel: chosen.channelID)
         }
+    }
+
+    private static func preferredRecord(in values: [UpdateRecord], defaultRules: [String: String]) -> UpdateRecord? {
+        if let mas = values.first(where: { $0.source == .appStore }) { return mas }
+        if let microsoft = values.first(where: { $0.source == .microsoftAutoUpdate }) { return microsoft }
+        // Preserve the existing automatic priority even when optional probes coexist.
+        let managed = values.filter { $0.source == .homebrewCask || $0.source == .sparkle }
+        if managed.isEmpty {
+            if let manual = values.first(where: { $0.source == .github && $0.github?.binding.manuallySelected != false }) {
+                return manual
+            }
+            if let custom = values.first(where: { $0.source == .custom && $0.custom?.ruleID == defaultRules[$0.id] })
+                ?? values.first(where: { $0.source == .custom }) { return custom }
+        }
+        let values = managed.isEmpty ? values : managed
+        let updates = values.filter { $0.state == .updateAvailable }
+        if !updates.isEmpty {
+            return updates.sorted {
+                let first = Version(versionNumber: $0.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
+                let second = Version(versionNumber: $1.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
+                if first == second { return $0.source == .sparkle && $1.source != .sparkle }
+                return first > second
+            }.first
+        }
+        if let current = values.first(where: { $0.state == .current }) { return current }
+        if let skipped = values.first(where: { $0.state == .skipped }) { return skipped }
+        return values.first(where: { $0.state == .failed }) ?? values.first
     }
 }
 

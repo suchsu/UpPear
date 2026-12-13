@@ -93,11 +93,13 @@ private class SparkleCheckerOperation: NSObject, @preconcurrency SPUUserDriver, 
     private func createUpdate(from item: SUAppcastItem) -> UpdateRecord {
         let isPreRelease = (item.channel.map { $0.lowercased() != "release" } ?? false)
             || isPreReleaseVersion(item.displayVersionString)
-        return UpdateRecord(app: appInfo, source: .sparkle, state: .updateAvailable,
-            detail: "请打开应用，使用应用自带的更新功能。", availableVersion: item.displayVersionString,
+        var record = UpdateRecord(app: appInfo, source: .sparkle, state: .updateAvailable,
+            detail: item.isInformationOnlyUpdate ? "请在应用内手动更新。" : "可通过 Sparkle 直接更新。", availableVersion: item.displayVersionString,
             availableBuild: item.versionString, releaseNotes: item.itemDescription,
             releaseNotesURL: item.releaseNotesURL ?? item.fullReleaseNotesURL,
             releaseDate: item.dateString, isPreRelease: isPreRelease)
+        record.sparkleInformationOnly = item.isInformationOnlyUpdate
+        return record
     }
 
     // MARK: - SPUUpdaterDelegate / probe callbacks

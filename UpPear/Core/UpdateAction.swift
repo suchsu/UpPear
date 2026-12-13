@@ -3,6 +3,7 @@ import Foundation
 public enum UpdateAction: Sendable {
     case appStore(URL)
     case openApplication(URL)
+    case sparkleInstall
     case brewUpgrade(BrewCommandPlan)
     case microsoftAutoUpdate(URL)
     case extensionDownload(URL)
@@ -15,7 +16,7 @@ public enum UpdateAction: Sendable {
         switch self {
         case .appStore: "打开 App Store"
         case .openApplication: "打开应用"
-        case .brewUpgrade: "更新"
+        case .sparkleInstall, .brewUpgrade: "更新"
         case .microsoftAutoUpdate: "打开 Microsoft AutoUpdate"
         case .extensionDownload: "下载兼容扩展"
         case .officialPage: "查看官方详情"
@@ -49,6 +50,11 @@ public enum ActionResolver {
                 }
             }
             return .appStore(URL(string: "macappstore://itunes.apple.com/WebObjects/MZStore.woa/wa/viewSoftwareUpdates")!)
+        }
+        if record.source == .sparkle, record.state == .updateAvailable,
+           record.sparkleInformationOnly != true, let app = record.app,
+           !app.isSetapp, app.feedURL != nil {
+            return .sparkleInstall
         }
         if record.source == .steam {
             if let id = record.steam?.appID, id.range(of: #"^[1-9][0-9]{0,11}$"#, options: .regularExpression) != nil {

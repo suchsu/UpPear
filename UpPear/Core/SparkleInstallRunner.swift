@@ -18,17 +18,33 @@ struct SparkleInstallOutcome: Sendable {
     let message: String
 }
 
-/// One point in time of a Sparkle installation, suitable for a progress bar.
-/// `fraction` is nil when the current stage has no measurable progress.
+/// Sparkle reports download and extraction independently. Keep the stage
+/// typed so a change to display copy cannot change how progress is measured.
 struct SparkleInstallProgress: Sendable {
-    var phase: String
-    var fraction: Double?
-    var detail: String
+    enum Phase: String, Sendable {
+        case checking = "检查更新源"
+        case starting = "开始下载"
+        case downloading = "下载"
+        case extracting = "正在解压"
+        case ready = "准备安装"
+        case installing = "正在安装"
+    }
 
-    init(phase: String, fraction: Double? = nil, detail: String = "") {
-        self.phase = phase
-        self.fraction = fraction
-        self.detail = detail
+    let phase: Phase
+    var fraction: Double? = nil
+    var detail: String = ""
+
+    /// Estimated share of one installation, not elapsed time. Only the
+    /// confirmed installation outcome completes the last two percent.
+    var installationFraction: Double? {
+        let measured = fraction.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil }
+        switch phase {
+        case .checking, .starting: return nil
+        case .downloading: return measured.map { 0.80 * $0 }
+        case .extracting: return 0.80 + 0.15 * (measured ?? 0)
+        case .ready: return 0.95
+        case .installing: return 0.98
+        }
     }
 }
 
@@ -106,8 +122,8 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
             try updater.start()
             // `checkForUpdates` performs a user-initiated cycle, which is what
             // allows an installation (a background check only downloads).
+            progress(SparkleInstallProgress(phase: .checking))
             updater.checkForUpdates()
-            progress(SparkleInstallProgress(phase: "检查更新源", detail: "正在读取 appcast…"))
             watchdog = Task { [weak self] in
                 guard let self else { return }
                 try? await Task.sleep(for: .seconds(self.timeout))
@@ -137,14 +153,14 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
     /// a 0.5 % granularity is smooth without flooding SwiftUI.
     private func reportDownload() {
         guard expectedBytes > 0 else {
-            progress(SparkleInstallProgress(phase: "下载安装包",
+            progress(SparkleInstallProgress(phase: .downloading,
                                             detail: receivedBytes > 0 ? Self.byteText(receivedBytes) : "正在下载…"))
             return
         }
         let fraction = min(max(Double(receivedBytes) / Double(expectedBytes), 0), 1)
         guard fraction - lastReportedFraction >= 0.005 || fraction >= 1 else { return }
         lastReportedFraction = fraction
-        progress(SparkleInstallProgress(phase: "下载安装包", fraction: fraction,
+        progress(SparkleInstallProgress(phase: .downloading, fraction: fraction,
                                         detail: "\(Self.byteText(receivedBytes)) / \(Self.byteText(expectedBytes))"))
     }
 
@@ -184,7 +200,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
     }
 
     func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {
-        progress(SparkleInstallProgress(phase: "检查更新源", detail: "正在读取 appcast…"))
+        progress(SparkleInstallProgress(phase: .checking))
     }
 
     func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState,
@@ -194,7 +210,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
             reply(.dismiss)
             return
         }
-        progress(SparkleInstallProgress(phase: "开始下载", detail: "发现 \(appcastItem.displayVersionString)"))
+        progress(SparkleInstallProgress(phase: .starting, detail: "发现 \(appcastItem.displayVersionString)"))
         reply(.install)
     }
 
@@ -215,7 +231,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
         expectedBytes = 0
         receivedBytes = 0
         lastReportedFraction = -1
-        progress(SparkleInstallProgress(phase: "下载安装包", detail: "正在连接下载地址…"))
+        progress(SparkleInstallProgress(phase: .downloading, detail: "正在连接…"))
     }
     func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
         expectedBytes = expectedContentLength
@@ -229,23 +245,21 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
         downloadCancellation = nil
         expectedBytes = 0
         receivedBytes = 0
-        progress(SparkleInstallProgress(phase: "解压安装包", detail: "正在校验并解压…"))
+        progress(SparkleInstallProgress(phase: .extracting))
     }
     func showExtractionReceivedProgress(_ extractionProgress: Double) {
-        progress(SparkleInstallProgress(phase: "解压安装包", fraction: min(max(extractionProgress, 0), 1),
-                                         detail: "正在解压…"))
+        progress(SparkleInstallProgress(phase: .extracting, fraction: extractionProgress))
     }
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        progress(SparkleInstallProgress(phase: "准备安装", fraction: 1, detail: "应用即将退出并替换"))
+        progress(SparkleInstallProgress(phase: .ready, detail: "应用即将退出并替换"))
         reply(.install)
     }
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,
                               retryTerminatingApplication: @escaping () -> Void) {
-        progress(SparkleInstallProgress(phase: "安装", fraction: 1,
+        progress(SparkleInstallProgress(phase: .installing,
                                          detail: applicationTerminated ? "正在替换应用…" : "等待应用退出…"))
     }
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
-        progress(SparkleInstallProgress(phase: "完成", fraction: 1, detail: relaunched ? "已重新启动" : "已安装"))
         installedMessage = relaunched ? "已安装并重新启动。" : "已安装。"
         acknowledgement()
         finish(succeeded: true, message: installedMessage ?? "已安装。")

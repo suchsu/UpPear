@@ -19,10 +19,10 @@ struct SettingsView: View {
             .tabItem { Label("通用", systemImage: "gearshape") }
 
             Form {
+                providerSection
                 caskCatalogSection
                 scanLocationsSection
                 customRulesSection
-                bulkSection
             }
             .formStyle(.grouped)
             .tabItem { Label("来源", systemImage: "square.stack.3d.up") }
@@ -47,22 +47,18 @@ struct SettingsView: View {
 
     private var checkingSection: some View {
         Section("检查更新") {
-            Picker("App Store 优先地区", selection: $model.primaryRegion) {
-                ForEach([("CN", "中国大陆"), ("US", "美国"), ("HK", "中国香港"), ("JP", "日本"),
-                         ("KR", "韩国"), ("SG", "新加坡"), ("GB", "英国"), ("DE", "德国")], id: \.0) { code, title in
-                    Text(title).tag(code)
-                }
-            }
-            Toggle("包括 Homebrew 命令行软件包", isOn: $model.includeFormulae)
-            Toggle("包括 Sparkle 预发布版本", isOn: $model.includePreReleases)
             Toggle("每天自动检查一次", isOn: $model.dailyCheck)
             Button("按当前设置重新检查") { model.checkNow() }
                 .disabled(model.isChecking || model.isUpgrading)
         }
     }
 
-    private var caskCatalogSection: some View {
-        Section("Homebrew Cask 目录") {
+    @ViewBuilder private var caskCatalogSection: some View {
+        Section("Sparkle") {
+            Toggle("包括预发布版本", isOn: $model.includePreReleases)
+        }
+        Section("Homebrew") {
+            Toggle("包括命令行软件包", isOn: $model.includeFormulae)
             Toggle("为手动安装的应用匹配 Cask", isOn: Binding(
                 get: { model.matchManualCasks }, set: { model.setMatchManualCasks($0) }))
                 .accessibilityIdentifier("cask-catalog-enabled")
@@ -84,8 +80,15 @@ struct SettingsView: View {
         }
     }
 
-    private var bulkSection: some View {
-        Section("App Store 刷新") {
+    private var providerSection: some View {
+        Section("App Store") {
+            Picker("App Store 优先地区", selection: $model.primaryRegion) {
+                ForEach([("CN", "中国大陆"), ("US", "美国"), ("HK", "中国香港"), ("JP", "日本"),
+                         ("KR", "韩国"), ("SG", "新加坡"), ("GB", "英国"), ("DE", "德国")], id: \.0) { code, title in
+                    Text(title).tag(code)
+                }
+            }
+
             LabeledContent("辅助功能权限") {
                 HStack {
                     Text(AppStoreRefresher.isTrusted() ? "已授权" : "未授权")
@@ -170,7 +173,7 @@ struct SettingsView: View {
     }
 
     private var version: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
     }
 
     private func loadLicense(_ name: String, extension ext: String) {
