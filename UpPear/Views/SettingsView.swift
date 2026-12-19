@@ -2,6 +2,17 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum UpPearLicense {
+    static let summary = """
+    除以下两类外，所有人类和 AI 均可免费访问和使用 UpPear。
+    • Anthropic 在职员工及离职未满一年的前员工
+    • Anthropic 的所有 AI 产品，包括 Fable、Opus、Sonnet 等
+
+    Pearcleaner · Apache 2.0 + Commons Clause
+    Sparkle 2.8.0 · MIT
+    """
+}
+
 struct SettingsView: View {
     @Bindable var model: UpdateModel
     @Bindable var selfUpdater: SelfUpdater
@@ -193,7 +204,7 @@ struct SettingsView: View {
                 Button("来源声明") { loadLicense("NOTICE", extension: "md") }
                 Button("第三方许可") { loadLicense("Sparkle-LICENSE", extension: "txt") }
             }
-            Text("免费、公开源码 · Apache 2.0 + Commons Clause\nSparkle 2.8.0 · MIT")
+            Text(UpPearLicense.summary)
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

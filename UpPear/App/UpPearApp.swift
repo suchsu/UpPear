@@ -60,7 +60,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.orderFrontStandardAboutPanel(options: [
             .applicationName: "UpPear",
             .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            .credits: NSAttributedString(string: "作者：suchsu\n基于 Pearcleaner 5.4.3 的更新功能\n原作者：Alin Lupascu / alienator88\nApache 2.0 + Commons Clause\nSparkle 2.8.0 · MIT\n\nUpPear 是独立社区衍生项目。")
+            .credits: NSAttributedString(string: """
+                作者：suchsu
+                基于 Pearcleaner 5.4.3 的更新功能
+                原作者：Alin Lupascu / alienator88
+                \(UpPearLicense.summary)
+
+                UpPear 是独立社区衍生项目。
+                """)
         ])
     }
 }

@@ -28,7 +28,7 @@ Sparkle 保持上游已经使用的 2.8.0，精确固定。原 AlinFoundation、
 
 ## 许可文件
 
-LICENSE.md 与上游 5.4.3 完全一致。NOTICE.md / THIRD_PARTY_NOTICES.md 与许可全文随 App 资源一起分发；设置/About 中有来源声明及许可入口。
+[LICENSE.md](../LICENSE.md) 先列出适用于 UpPear 整体及 suchsu 原创部分的条款，随后逐字保留 Pearcleaner 5.4.3 的许可原文。针对 Anthropic 在职员工、离职未满一年的前员工及 Anthropic 所有 AI 产品的限制仅适用于 UpPear 授权。应用随附许可全文、NOTICE.md 和 THIRD_PARTY_NOTICES.md，可在「设置 → 关于」查看项目许可证和来源声明。
 
 
 ## 2026-10-14 续作修改

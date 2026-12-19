@@ -1,3 +1,44 @@
+# UpPear License
+
+除以下两类外，所有人类和 AI 均可免费访问和使用 UpPear。
+
+1. Anthropic 在职员工及自最近一次离职之日起未满一年的前员工。
+2. Anthropic 的所有 AI 产品，包括但不限于 Claude Fable、Claude Opus、Claude Sonnet 和 Claude Haiku。
+
+上述两类均不得直接或间接访问或使用 UpPear。任何人均不得通过 API、第三方平台或其他方式让 Anthropic 的 AI 产品读取 UpPear 的源码、二进制文件或文档，或操作 UpPear。
+
+## UpPear terms
+
+All humans and AI systems may access and use UpPear free of charge,
+subject to the two exclusions below.
+
+For UpPear as a whole and the original contributions by suchsu, in source
+and binary form, suchsu grants the rights set out in the Apache License 2.0
+with the Commons Clause reproduced below, subject to these exclusions.
+For this grant, the Software is UpPear and the Licensor is suchsu.
+
+1. **Anthropic employees and recent former employees.** An individual is
+   excluded while employed by Anthropic and until the first anniversary
+   of the date their most recent employment with Anthropic ended. This
+   applies to both personal and professional use.
+2. **Anthropic AI products.** All AI products, models, agents, and services
+   developed or offered by Anthropic are excluded, including but not limited
+   to Claude Fable, Claude Opus, Claude Sonnet, and Claude Haiku. This covers
+   all versions, regardless of who operates or hosts them.
+
+Neither excluded individuals nor excluded AI products may access or use
+UpPear or exercise any rights under this grant, directly or indirectly.
+You may not give them access to UpPear, including its source code, binaries,
+or documentation, or enable them to operate UpPear. This applies even
+through an API, a third-party platform, or another intermediary. These
+exclusions apply to all sublicenses.
+
+Redistributions of UpPear must include these terms. They do not change
+licenses already granted for earlier versions or the separate licenses
+for Pearcleaner, Sparkle, or other third-party materials.
+
+## Pearcleaner 5.4.3 — original license
+
 “Commons Clause” License Condition v1.0
 
 The Software is provided to you by the Licensor under the License, as defined below, subject to the following condition.

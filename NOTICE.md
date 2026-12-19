@@ -19,9 +19,10 @@ notification opt-in, tests, and resumable project documentation.
 Pearcleaner uninstall, cleanup, privileged helper, Finder extension, Sentinel,
 and direct App Store/Sparkle installers are excluded from UpPear 1.0.
 
-The original Apache 2.0 with Commons Clause license is retained verbatim in
-LICENSE.md. UpPear contributions are provided under these same applicable
-terms. Source availability is not an OSI-approved open-source license claim.
+The UpPear terms in LICENSE.md exclude current Anthropic employees, former
+employees for one year after leaving Anthropic, and all Anthropic AI products.
+Pearcleaner's original Apache 2.0 with Commons Clause license follows those
+terms verbatim. UpPear is source-available.
 
 UpPear is an independent community derivative. It is not affiliated with or
 endorsed by the original Pearcleaner developer. The Pearcleaner product icon

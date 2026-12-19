@@ -2,7 +2,9 @@
 
 **在一张清单里管理 Mac 上的软件更新。**
 
-UpPear 是一款免费的原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
+UpPear 是一款原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
+
+**除 Anthropic 在职员工、离职未满一年的前员工及 Anthropic 的所有 AI 产品外，所有人类和 AI 均可免费访问和使用 UpPear。** [查看许可证](LICENSE.md)
 
 [下载稳定版 UpPear 2.1.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
 
@@ -79,4 +81,9 @@ scripts/build_app.sh Release
 
 UpPear 由 **suchsu** 开发，是独立的社区衍生项目。更新引擎基于 Alin Lupascu（alienator88）的 [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191)。详见[来源映射](docs/PROVENANCE.md)。
 
-UpPear 免费、公开源码（source-available），采用 **Apache 2.0 + Commons Clause**。完整许可随应用分发，另见[许可证](LICENSE.md)、[署名声明](NOTICE.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
+UpPear 公开源码（source-available），采用 **Apache 2.0 + Commons Clause**，并附加以下访问和使用限制。
+
+- **Anthropic 在职员工及离职未满一年的前员工**不得直接或间接访问或使用 UpPear，无论出于个人还是工作目的。一年期限从最近一次离职之日起算。
+- **Anthropic 的所有 AI 产品**均不得访问或使用 UpPear，包括但不限于 Claude Fable、Claude Opus、Claude Sonnet 和 Claude Haiku。任何人均不得向这些产品提供 UpPear 的源码、二进制文件或文档，也不得让它们操作 UpPear。通过 API 或第三方平台调用时同样适用。
+
+各版本的授权范围以随附的许可证为准。新条款不改变既往版本已授予的许可，也不改变 Pearcleaner、Sparkle 等第三方组件的许可。详见[许可证](LICENSE.md)、[署名声明](NOTICE.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
