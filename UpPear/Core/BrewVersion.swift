@@ -4,41 +4,37 @@
 // Extracted from Pearcleaner/Logic/Brew/HomebrewController.swift.
 import Foundation
 
-extension String {
-    /// Strip all Homebrew revision suffixes and metadata from version string
-    /// Used for both directory scan and API comparison to ensure consistent version matching
-    /// Handles all common patterns: underscores, hyphens, commas, plus signs
-    ///
-    /// Keeps only alphanumeric characters and periods - strips from first suffix marker onward
-    /// Then trims trailing non-alphanumeric characters (periods, etc.)
-    ///
-    /// Valid characters: digits (0-9), letters (a-z, A-Z), periods (.)
-    /// Suffix markers: anything else (comma, plus, underscore, hyphen, etc.)
-    ///
-    /// Examples:
-    ///   - "0.14.1,fc796f5b" → "0.14.1"
-    ///   - "4.1.0+8404-main" → "4.1.0"
-    ///   - "2.14.1_1" → "2.14.1"
-    ///   - "8.27.2-4" → "8.27.2"
-    ///   - "141.0.7390.122-1.1" → "141.0.7390.122"
-    ///   - "1.0b5" → "1.0b5" (letters preserved)
-    ///   - "1.2.3a" → "1.2.3a" (pre-release preserved)
-    ///   - "v1.2.3" → "v1.2.3" (prefix preserved)
-    ///   - "1.2." → "1.2" (trailing period removed)
-    func stripBrewRevisionSuffix() -> String {
-        var result = self
+/// Cask metadata is not an ordering key. Keep the original strings on the
+/// record and parse only unambiguous release stages, before build sanitizing.
+struct CaskVersion: Comparable, Sendable {
+    let base: Version
+    private let stage: Int
+    private let serial: Int
+    var isPrerelease: Bool { stage < 3 }
 
-        // Find first character that's not alphanumeric or period (suffix marker)
-        if let firstSuffixIndex = result.firstIndex(where: { !$0.isLetter && !$0.isNumber && $0 != "." }) {
-            result = String(result[..<firstSuffixIndex])
+    init(_ raw: String) {
+        let prefix = raw.prefix { $0.isLetter || $0.isNumber || $0 == "." }
+        let number = prefix.reversed().drop(while: { $0 == "." }).reversed()
+        base = Version(versionNumber: String(number), buildNumber: nil)
+        let suffix = raw.dropFirst(prefix.count).lowercased()
+        if let match = suffix.firstMatch(of: /^-(alpha|beta|rc)(?:\.?([0-9]+))?(?=$|[,+_-])/) {
+            stage = match.1 == "alpha" ? 0 : match.1 == "beta" ? 1 : 2
+            serial = match.2.flatMap { Int($0) } ?? 0
+        } else {
+            stage = 3
+            serial = 0
         }
+    }
 
-        // Trim any trailing periods or other non-alphanumeric characters
-        while let last = result.last, !last.isLetter && !last.isNumber {
-            result.removeLast()
-        }
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        if lhs.base.isEmpty || rhs.base.isEmpty { return lhs.base.isEmpty && !rhs.base.isEmpty }
+        if lhs.base != rhs.base { return lhs.base < rhs.base }
+        return (lhs.stage, lhs.serial) < (rhs.stage, rhs.serial)
+    }
 
-        return result
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        if lhs.base.isEmpty || rhs.base.isEmpty { return lhs.base.isEmpty && rhs.base.isEmpty }
+        return lhs.base == rhs.base && lhs.stage == rhs.stage && lhs.serial == rhs.serial
     }
 }
 

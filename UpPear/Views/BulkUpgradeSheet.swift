@@ -131,7 +131,7 @@ struct SparkleRowStatus: View {
     var body: some View {
         Group {
             switch item.state {
-            case .waiting: Label("等待", systemImage: "clock").foregroundStyle(.secondary)
+            case .waiting: Label("等待中", systemImage: "clock").foregroundStyle(.secondary)
             case .succeeded: Label("已更新", systemImage: "checkmark.circle.fill").foregroundStyle(Color.pearAccent)
             case .failed: Label("失败", systemImage: "exclamationmark.circle").foregroundStyle(Color.libraryWarning)
             case .skipped: Label("跳过", systemImage: "minus.circle").foregroundStyle(.secondary)

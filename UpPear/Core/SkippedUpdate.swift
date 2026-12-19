@@ -24,6 +24,9 @@ public struct SkippedUpdate: Codable, Sendable {
 
     public func matches(_ record: UpdateRecord) -> Bool {
         guard let version = record.availableVersion else { return false }
+        if source == .homebrewCask, CaskVersion(self.version).isPrerelease || CaskVersion(version).isPrerelease {
+            return CaskVersion(self.version) == CaskVersion(version)
+        }
         let (saved, candidate) = normalizedPair(version: version, build: record.availableBuild)
         if let savedVersion = saved.versionNumber, let candidateVersion = candidate.versionNumber {
             guard Version(versionNumber: savedVersion, buildNumber: nil) == Version(versionNumber: candidateVersion, buildNumber: nil) else { return false }
@@ -43,6 +46,9 @@ public struct SkippedUpdate: Codable, Sendable {
     }
 
     fileprivate func isOlder(than version: String, build: String?) -> Bool {
+        if source == .homebrewCask, CaskVersion(self.version).isPrerelease || CaskVersion(version).isPrerelease {
+            return CaskVersion(self.version) < CaskVersion(version)
+        }
         let (saved, candidate) = normalizedPair(version: version, build: build)
         if let savedVersion = saved.versionNumber, let candidateVersion = candidate.versionNumber {
             let installed = Version(versionNumber: savedVersion, buildNumber: nil)
@@ -57,6 +63,9 @@ public struct SkippedUpdate: Codable, Sendable {
     }
 
     fileprivate func isInstalled(in record: UpdateRecord) -> Bool {
+        if source == .homebrewCask, CaskVersion(version).isPrerelease || CaskVersion(record.installedVersion).isPrerelease {
+            return CaskVersion(record.installedVersion) >= CaskVersion(version)
+        }
         let (saved, candidate) = normalizedPair(version: record.installedVersion, build: record.installedBuild)
         if let installedVersion = candidate.versionNumber, let targetVersion = saved.versionNumber {
             let installed = Version(versionNumber: installedVersion, buildNumber: nil)

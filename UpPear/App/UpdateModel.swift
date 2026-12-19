@@ -56,6 +56,174 @@ final class UpdateModel {
     @ObservationIgnored private let appStoreChecker: @Sendable (AppInfo, String, Bool) async -> UpdateRecord
     @ObservationIgnored private var appStoreRetries: [String: (UUID, Task<Void, Never>)] = [:]
 
+    var showLastCheck: Bool { didSet { defaults.set(showLastCheck, forKey: "showLastCheck") } }
+    var suppressBrewPrompt: Bool { didSet { defaults.set(suppressBrewPrompt, forKey: "suppressBrewPrompt") } }
+    var brewPrompt = false
+    private(set) var brewStatus = HomebrewInstallation.checking
+    private(set) var installingBrew = false
+    private(set) var brewMessage: String?
+    @ObservationIgnored private var prompted = false
+    @ObservationIgnored private var detectionID = UUID()
+    @ObservationIgnored var detectBrew: @Sendable () async -> HomebrewInstallation = { await HomebrewInstallation.detect() }
+    @ObservationIgnored var launchTerminal: @MainActor (TerminalLauncher.Plan) async throws -> Int32 = {
+        try await TerminalLauncher.perform($0)
+    }
+    @ObservationIgnored var openURL: @MainActor (URL) -> Bool = { NSWorkspace.shared.open($0) }
+    @ObservationIgnored var openStoreUpdates: @MainActor () async -> AppStoreRefresher.Outcome = {
+        await AppStoreRefresher.openUpdatesAndRefresh()
+    }
+    private(set) var refreshRequested = false
+    private var terminalTasks: [UUID: [UpdateRecord]] = [:]
+    private struct SparkleJob {
+        let record: UpdateRecord
+        let prereleases: Bool
+    }
+    private var sparkleQueue: [SparkleJob] = []
+    private var reviewingReceipts = false
+    @ObservationIgnored private var reviewAfterCheck = false
+    private var receipts: [CaskReceiptTicket] {
+        get {
+            defaults.data(forKey: "sparkleReceipts").flatMap { try? JSONDecoder().decode([CaskReceiptTicket].self, from: $0) } ?? []
+        }
+        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "sparkleReceipts") }
+    }
+
+    func detectHomebrew(foreground: Bool = false) async {
+        guard !installingBrew, !foreground || !prompted else { return }
+        let request = UUID()
+        detectionID = request
+        let status = await detectBrew()
+        guard request == detectionID, !Task.isCancelled else { return }
+        brewStatus = status
+        if case .installed = status { brewMessage = nil }
+        guard foreground, !prompted else { return }
+        prompted = true
+        if status == .missing { brewPrompt = !suppressBrewPrompt }
+        if case .incomplete = status { noticeMessage = status.message }
+        if status == .unsupported { noticeMessage = status.message + " 可在设置的 Homebrew 页面查看。" }
+    }
+
+    func installHomebrew() {
+        guard !installingBrew, brewStatus == .missing else { return }
+        prompted = true
+        brewPrompt = false
+        detectionID = UUID()
+        installingBrew = true
+        brewMessage = "正在确认安装状态…"
+        Task {
+            defer { installingBrew = false }
+            brewStatus = await detectBrew()
+            if brewStatus != .missing {
+                brewMessage = nil
+                if case .installed = brewStatus { requestInventoryRefresh() }
+                return
+            }
+            brewMessage = "请在终端中确认安装，完成后会自动检测。"
+            do {
+                let result = try await launchTerminal(TerminalLauncher.installHomebrew)
+                brewStatus = await detectBrew()
+                if case .installed = brewStatus {
+                    brewMessage = "已确认 Homebrew 可用，正在刷新列表。"
+                    requestInventoryRefresh()
+                } else {
+                    brewMessage = result == 130 ? "安装已取消，可稍后重试。" : "尚未确认安装成功，请查看终端结果并重新检测。"
+                }
+            } catch {
+                brewStatus = await detectBrew()
+                brewMessage = "无法确认终端操作，请重新检测。\(error.localizedDescription)"
+            }
+            noticeMessage = brewMessage
+        }
+    }
+
+    private func requestInventoryRefresh() {
+        if isChecking || isUpgrading { refreshRequested = true }
+        else { refreshAfterInstall(self) }
+    }
+
+    private func finishCheck() {
+        isChecking = false
+        checkTask = nil
+        if reviewAfterCheck {
+            reviewAfterCheck = false
+            if !refreshRequested { Task { await reviewReceipts() } }
+        }
+        if refreshRequested {
+            refreshRequested = false
+            refreshAfterInstall(self)
+        }
+    }
+
+    private func reviewReceipts() async {
+        guard !receipts.isEmpty, !reviewingReceipts, terminalTasks.isEmpty, !installingBrew else { return }
+        reviewingReceipts = true
+        defer { reviewingReceipts = false }
+        for ticket in receipts {
+            guard !Task.isCancelled, terminalTasks.isEmpty else { return }
+            // Consume before dispatch. A crash or unconfirmed recovery must
+            // never cause an automatic second write.
+            receipts.removeAll { $0 == ticket }
+            switch await CaskReceiptSync.review(ticket) {
+            case .pending: receipts.append(ticket)
+            case .failed(let detail):
+                defaults.set("\(ticket.name) · \(detail)", forKey: "lastReceiptDiagnostic")
+                noticeMessage = "\(ticket.app.appName) 的 Homebrew 记录同步未完成，应用更新不受影响。"
+            case .complete, .skipped: break
+            }
+        }
+    }
+
+    private func conflict(_ record: UpdateRecord, with other: UpdateRecord) -> Bool {
+        if record.id == other.id { return true }
+        if record.source == .homebrewFormula && other.source == .homebrewFormula &&
+            record.packageName != nil && record.packageName == other.packageName { return true }
+        if let app = record.app, let target = other.app {
+            if app.id == target.id || (app.installationFileID != nil && app.installationFileID == target.installationFileID) { return true }
+        }
+        return !record.caskNames.isDisjoint(with: other.caskNames)
+    }
+
+    private var activeJobs: [SparkleJob] {
+        guard let session = bulkSession, !session.isFinished else { return [] }
+        let active = Set(session.items.filter { $0.state == .running || $0.state == .waiting }.map(\.id))
+        return sparkleQueue.filter { active.contains($0.record.id) }
+    }
+
+    func canEdit(_ record: UpdateRecord) -> Bool {
+        guard !isChecking else { return false }
+        if let session = bulkSession, !session.isFinished {
+            if session.items.contains(where: { $0.id == record.id && [.running, .waiting].contains($0.state) }) ||
+                activeJobs.contains(where: { conflict(record, with: $0.record) }) { return false }
+        }
+        return !terminalTasks.values.contains { $0.contains { conflict(record, with: $0) } }
+    }
+
+    func canSelectChannel(_ record: UpdateRecord) -> Bool {
+        canEdit(record) && pendingSparkleBulk.isEmpty && record.canConfigureChannel && !ignoredIDs.contains(record.id)
+    }
+
+    // Until the merged refresh, a successful row may still show the old
+    // version. Let users edit it, but never install that version twice.
+    private func canInstall(_ record: UpdateRecord) -> Bool {
+        guard canEdit(record) else { return false }
+        guard let session = bulkSession, !session.isFinished else { return true }
+        let installed = Set(session.items.filter { $0.state == .succeeded }.map(\.id))
+        return !sparkleQueue.contains { installed.contains($0.record.id) && conflict(record, with: $0.record) }
+    }
+
+    func canPerform(_ record: UpdateRecord) -> Bool {
+        guard canEdit(record), !ignoredIDs.contains(record.id), record.state != .skipped else { return false }
+        switch ActionResolver.action(for: record, primaryRegion: primaryRegion) {
+        case .sparkleInstall: return canUpgrade(.sparkle) && canInstall(record) && !record.isPinned
+        case .brewUpgrade:
+            guard canUpgrade(.homebrew), canInstall(record) else { return false }
+            guard snapshot != nil else { return true }
+            return bulkTargets(for: .homebrew).contains { $0.source == record.source && $0.packageName == record.packageName &&
+                $0.brewExecutable == record.brewExecutable }
+        default: return true
+        }
+    }
+
     private func resolvedRecords(_ records: [UpdateRecord]) -> [UpdateRecord] {
         guard !preferredChannels.isEmpty else { return records }
         return records.map { $0.choosing(channel: preferredChannels[$0.channelIdentity]) }
@@ -68,7 +236,7 @@ final class UpdateModel {
     }
 
     func selectChannel(_ channel: String?, for record: UpdateRecord) {
-        guard !isChecking, !isUpgrading, pendingSparkleBulk.isEmpty, record.canConfigureChannel,
+        guard canSelectChannel(record),
               let original = snapshot?.records.first(where: { $0.channelIdentity == record.channelIdentity }),
               original.canConfigureChannel, !ignoredIDs.contains(record.id) else { return }
         if let channel, !channelOptions(for: original).contains(where: { $0.channelID == channel }) { return }
@@ -122,6 +290,8 @@ final class UpdateModel {
              await AppStoreUpdateChecker.check(app: $0, primaryRegion: $1, refresh: $2)
          }) {
         self.defaults = defaults
+        showLastCheck = defaults.object(forKey: "showLastCheck") as? Bool ?? true
+        suppressBrewPrompt = defaults.bool(forKey: "suppressBrewPrompt")
         self.catalogCache = catalogCache
         matchManualCasks = defaults.object(forKey: "matchManualCasks") as? Bool ?? true
         catalogUpdatedAt = catalogCache.updatedAt
@@ -192,7 +362,11 @@ final class UpdateModel {
     }
 
     func checkNow() {
-        guard !isChecking, !isUpgrading else { return }
+        guard !isChecking else { return }
+        guard !isUpgrading else {
+            refreshRequested = true
+            return
+        }
         cancelAppStoreRetries()
         isChecking = true
         errorMessage = nil
@@ -209,6 +383,8 @@ final class UpdateModel {
         checkTask = Task { [weak self] in
             guard let self else { return }
             do {
+                await self.reviewReceipts()
+                try Task.checkCancellation()
                 let result = try await UpdateEngine.scan(options: scanOptions) { [weak self] progress in
                     await MainActor.run { self?.progress = progress }
                 }
@@ -231,8 +407,7 @@ final class UpdateModel {
             self.catalogUpdatedAt = self.catalogCache.updatedAt
             self.catalogMessage = self.snapshot?.warnings.first { $0.contains("Cask 目录") }
             if self.catalogMessage != nil { self.lastCatalogAttempt = Date() }
-            self.isChecking = false
-            self.checkTask = nil
+            self.finishCheck()
         }
     }
 
@@ -281,7 +456,7 @@ final class UpdateModel {
         checkTask = Task { [weak self] in
             let result = await CaskCatalog.refresh(candidates, client: client, cache: cache)
             guard let self else { return }
-            defer { self.isChecking = false; self.checkTask = nil }
+            defer { self.finishCheck() }
             guard self.matchManualCasks else { return }
             self.catalogUpdatedAt = cache.updatedAt
             guard !Task.isCancelled else { self.catalogMessage = "已取消刷新。"; return }
@@ -328,7 +503,7 @@ final class UpdateModel {
     }
 
     func retryAppStore(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading, record.source == .appStore, let app = record.app,
+        guard canEdit(record), record.source == .appStore, let app = record.app,
               !ignoredIDs.contains(record.id), !retryingAppStoreIDs.contains(record.id) else { return }
         let id = record.id, token = UUID(), region = primaryRegion
         retryingAppStoreIDs.insert(id)
@@ -370,7 +545,7 @@ final class UpdateModel {
     }
 
     func toggleIgnored(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading else { return }
+        guard canEdit(record) else { return }
         if ignoredIDs.contains(record.id) { ignoredIDs.remove(record.id) }
         else {
             ignoredIDs.insert(record.id)
@@ -382,30 +557,30 @@ final class UpdateModel {
     }
 
     func skipUpdate(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading, !ignoredIDs.contains(record.id),
+        guard canEdit(record), !ignoredIDs.contains(record.id),
               let target = SkippedUpdate(record: record) else { return }
         skippedVersions[record.id] = target
         persistSkippedVersions()
     }
 
     func restoreSkippedUpdate(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading else { return }
+        guard canEdit(record) else { return }
         skippedVersions.removeValue(forKey: record.id)
         persistSkippedVersions()
     }
 
     func performAction(_ record: UpdateRecord) {
-        guard !isChecking, !isUpgrading else { return }
+        guard canPerform(record) else { return }
         switch ActionResolver.action(for: record, primaryRegion: primaryRegion) {
         case .appStore(let url):
-            if !NSWorkspace.shared.open(url) { errorMessage = "无法打开 App Store。" }
+            if !openURL(url) { errorMessage = "无法打开 App Store。" }
         case .openApplication(let url), .microsoftAutoUpdate(let url):
             let configuration = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
                 if let error { Task { @MainActor in self?.errorMessage = error.localizedDescription } }
             }
         case .sparkleInstall:
-            guard pendingSparkleBulk.isEmpty, !isBulkRunning,
+            guard pendingSparkleBulk.isEmpty,
                   let target = bulkTargets(for: .sparkle).first(where: { $0.id == record.id }),
                   target.app == record.app, target.availableVersion == record.availableVersion,
                   target.availableBuild == record.availableBuild else {
@@ -416,17 +591,23 @@ final class UpdateModel {
             noticeMessage = nil
             runSparkleInstall([target])
         case .brewUpgrade(let command):
+            if snapshot != nil {
+                guard let current = records.first(where: { $0.id == record.id }),
+                      current.channelID == record.channelID, current.app == record.app,
+                      current.availableVersion == record.availableVersion, current.state == .updateAvailable,
+                      !current.isPinned else { errorMessage = "升级信息已变化，请重新检查。"; return }
+            }
             openTerminal(for: record, command: command)
         case .extensionDownload(let url), .officialPage(let url), .customEntry(let url), .steam(let url):
-            if !NSWorkspace.shared.open(url) { errorMessage = "无法打开官方更新入口。" }
+            if !openURL(url) { errorMessage = "无法打开官方更新入口。" }
         case .manual:
-            errorMessage = record.isPinned ? "此 Formula 已固定版本。请在 Homebrew 中自行解除固定后再升级。"
+            errorMessage = record.isPinned ? "此软件包已固定版本。请在 Homebrew 中自行解除固定后再升级。"
                 : "请使用软件或软件包的官方更新工具手动检查。"
         }
     }
 
     func adopt(_ record: UpdateRecord) {
-        guard matchManualCasks, !isChecking, !isUpgrading, !ignoredIDs.contains(record.id) else { return }
+        guard matchManualCasks, canEdit(record), !reviewingReceipts, !installingBrew, !ignoredIDs.contains(record.id) else { return }
         guard let command = CaskAdoption.command(record) else {
             let status = CaskAdoption.availability(record)
             errorMessage = (status == .ready ? CaskAdoption.Availability.stale : status).explanation
@@ -445,17 +626,25 @@ final class UpdateModel {
             errorMessage = "请先退出 \(record.name)，再通过 Homebrew 操作。"
             return
         }
-        openTerminal(plan)
+        openTerminal(plan, targets: [record])
     }
 
-    private func openTerminal(_ plan: TerminalLauncher.Plan) {
-        noticeMessage = nil
+    private func openTerminal(_ plan: TerminalLauncher.Plan, targets: [UpdateRecord]) {
+        noticeMessage = "正在打开终端（\(plan.title)）…"
         errorMessage = nil
-        Task { [weak self] in
+        let id = UUID()
+        terminalTasks[id] = targets
+        Task {
             do {
-                _ = try await TerminalLauncher.open(plan)
-                self?.noticeMessage = "已打开终端（\(plan.title)）。请查看终端结果，完成后重新检查更新以核实状态。"
-            } catch { self?.errorMessage = "无法启动终端操作。\(error.localizedDescription)" }
+                let result = try await launchTerminal(plan)
+                noticeMessage = result == 0 ? "终端操作已完成，请重新检查更新以核实状态。" : "终端操作中止或失败，请查看终端输出。"
+            } catch {
+                noticeMessage = nil
+                errorMessage = "无法启动终端操作。\(error.localizedDescription)"
+            }
+            terminalTasks[id] = nil
+            if isChecking { reviewAfterCheck = true }
+            else if !isUpgrading { await reviewReceipts() }
         }
     }
 
@@ -466,15 +655,25 @@ final class UpdateModel {
     func bulkTargets(for group: BulkUpgradeGroup) -> [UpdateRecord] {
         switch group {
         case .appStore: BulkUpgradePlanner.appStoreTargets(in: records)
-        case .homebrew: BulkUpgradePlanner.brewTargets(in: records)
-        case .sparkle: BulkUpgradePlanner.sparkleTargets(in: records)
+        case .homebrew: BulkUpgradePlanner.brewTargets(in: records).filter(canInstall)
+        case .sparkle: BulkUpgradePlanner.sparkleTargets(in: records).filter(canInstall)
         case .other: []
+        }
+    }
+
+    func canUpgrade(_ group: BulkUpgradeGroup) -> Bool {
+        guard !isChecking else { return false }
+        switch group {
+        case .homebrew: return !installingBrew && !reviewingReceipts
+        case .sparkle: return pendingSparkleBulk.isEmpty && !bulkCancelled
+        case .appStore: return true
+        case .other: return false
         }
     }
 
     /// Entry point for a section header's "全部升级" button.
     func upgradeAll(_ group: BulkUpgradeGroup) {
-        guard !isChecking, !isUpgrading, !isBulkRunning else { return }
+        guard canUpgrade(group) else { return }
         noticeMessage = nil
         errorMessage = nil
         switch group {
@@ -483,15 +682,16 @@ final class UpdateModel {
                 errorMessage = "当前没有 App Store 来源的可用更新。"; return
             }
             Task { [weak self] in
-                let outcome = await AppStoreRefresher.openUpdatesAndRefresh()
+                guard let outcome = await self?.openStoreUpdates() else { return }
                 self?.noticeMessage = outcome.message
                 if !outcome.didPostGesture { self?.errorMessage = outcome.message }
             }
         case .homebrew:
-            guard let plan = TerminalLauncher.brewUpgradePlan(records: records) else {
+            let targets = bulkTargets(for: .homebrew)
+            guard let plan = TerminalLauncher.brewUpgradePlan(records: targets) else {
                 errorMessage = BulkUpgradeError.noTargets.localizedDescription; return
             }
-            openTerminal(plan)
+            openTerminal(plan, targets: targets)
         case .sparkle:
             let targets = bulkTargets(for: .sparkle)
             guard !targets.isEmpty else { errorMessage = BulkUpgradeError.noTargets.localizedDescription; return }
@@ -510,7 +710,7 @@ final class UpdateModel {
         // Establish the session before clearing the sheet binding. Otherwise a
         // dismissal can be interpreted as cancellation before targets are used.
         let current = bulkTargets(for: .sparkle)
-        guard !isChecking, !isUpgrading, targets.count == current.count,
+        guard !isChecking, !bulkCancelled, targets.count == current.count,
               zip(targets, current).allSatisfy({ old, new in
                   old.id == new.id && old.app == new.app && old.availableVersion == new.availableVersion
                       && old.availableBuild == new.availableBuild
@@ -534,16 +734,31 @@ final class UpdateModel {
     }
 
     private func runSparkleInstall(_ targets: [UpdateRecord]) {
-        let prereleases = includePreReleases
+        let jobs = targets.map { SparkleJob(record: $0, prereleases: includePreReleases) }
+        let newItems = targets.map { BulkUpgradeItem(id: $0.id, name: $0.name) }
+        if isBulkRunning {
+            sparkleQueue.append(contentsOf: jobs)
+            for item in newItems {
+                if let retry = bulkSession?.items.firstIndex(where: { $0.id == item.id }) {
+                    bulkSession?.items[retry] = item
+                } else { bulkSession?.items.append(item) }
+            }
+            upgradingName = "Sparkle 批量升级"
+            return
+        }
+        sparkleQueue = jobs
         bulkCancelled = false
         isUpgrading = true
         upgradingName = targets.count == 1 ? targets[0].name : "Sparkle 批量升级"
-        bulkSession = BulkUpgradeSession(group: .sparkle,
-            items: targets.map { BulkUpgradeItem(id: $0.id, name: $0.name) })
+        bulkSession = BulkUpgradeSession(group: .sparkle, items: newItems)
         Task { [weak self] in
             guard let self else { return }
-            for (index, record) in targets.enumerated() {
-                guard !self.bulkCancelled else { break }
+            var next = 0
+            while self.sparkleQueue.indices.contains(next), !self.bulkCancelled {
+                let job = self.sparkleQueue[next]
+                let record = job.record
+                next += 1
+                guard let index = self.bulkSession?.items.firstIndex(where: { $0.id == record.id }) else { continue }
                 guard let app = record.app, let feed = app.feedURL else {
                     self.bulkSession?.items[index].state = .skipped
                     self.bulkSession?.items[index].message = "缺少 Sparkle 更新源"
@@ -551,14 +766,24 @@ final class UpdateModel {
                 }
                 self.bulkSession?.items[index].state = .running
                 self.bulkSession?.items[index].phase = "准备中"
-                let outcome = await self.installSparkle(app, feed, prereleases) { [weak self] update in
+                var ticket: CaskReceiptTicket?
+                if app.teamIdentifier != nil, !record.caskNames.isEmpty {
+                    ticket = await Task.detached(priority: .utility) { CaskReceiptTicket.capture(record) }.value
+                }
+                let outcome = await self.installSparkle(app, feed, job.prereleases) { [weak self] update in
                     guard let self, self.bulkSession?.items.indices.contains(index) == true,
                           self.bulkSession?.items[index].id == record.id else { return }
                     self.bulkSession?.items[index].apply(update)
                 }
                 self.bulkSession?.items[index].state = outcome.succeeded ? .succeeded : .failed
                 self.bulkSession?.items[index].message = outcome.message
-                if outcome.succeeded { self.bulkSession?.items[index].fraction = 1 }
+                if outcome.succeeded {
+                    self.bulkSession?.items[index].fraction = 1
+                    if let ticket, let confirmed = await Task.detached(priority: .utility, operation: { ticket.confirmed() }).value {
+                        self.receipts.removeAll { $0.app.id == confirmed.app.id }
+                        self.receipts.append(confirmed)
+                    }
+                }
             }
             if var session = self.bulkSession {
                 for index in session.items.indices where session.items[index].state == .waiting {
@@ -568,6 +793,9 @@ final class UpdateModel {
                 session.isFinished = true
                 self.bulkSession = session
             }
+            self.sparkleQueue = []
+            self.bulkCancelled = false
+            self.refreshRequested = false
             self.isUpgrading = false
             self.upgradingName = nil
             self.refreshAfterInstall(self)
@@ -584,7 +812,15 @@ final class UpdateModel {
         CustomSourceCatalog.rules(for: app, in: customRules)
     }
 
+    func canEditRule(_ rule: CustomSourceRule) -> Bool {
+        !activeJobs.contains { job in
+            guard let app = job.record.app else { return false }
+            return rule.installationPath == app.id || rule.matches(app)
+        }
+    }
+
     func saveCustomRule(_ rule: CustomSourceRule) {
+        guard canEditRule(rule) else { return }
         var updated = rule
         updated.updatedAt = Date()
         var rules = customRules
@@ -597,6 +833,7 @@ final class UpdateModel {
     }
 
     func removeCustomRule(_ rule: CustomSourceRule) {
+        guard canEditRule(rule) else { return }
         customRules.removeAll { $0.id == rule.id }
         persistCustomRules()
         noticeMessage = "已移除自定义来源「\(rule.displayName)」。"
@@ -604,6 +841,7 @@ final class UpdateModel {
     }
 
     func setCustomRuleEnabled(_ rule: CustomSourceRule, enabled: Bool) {
+        guard canEditRule(rule) else { return }
         guard let index = customRules.firstIndex(where: { $0.id == rule.id }) else { return }
         customRules[index].isEnabled = enabled
         customRules[index].updatedAt = Date()
@@ -661,7 +899,7 @@ final class UpdateModel {
     }
 
     func saveGitHubBinding(_ binding: GitHubSourceBinding) {
-        guard !isChecking, !isUpgrading else { return }
+        guard !isChecking, !activeJobs.contains(where: { $0.record.id == binding.installationPath }) else { return }
         githubBindings.removeAll { $0.id == binding.id || $0.installationPath == binding.installationPath }
         githubBindings.append(binding)
         persistGitHubBindings()
@@ -671,7 +909,7 @@ final class UpdateModel {
     }
 
     func removeGitHubBinding(for app: AppInfo) {
-        guard !isChecking, !isUpgrading else { return }
+        guard !isChecking, !activeJobs.contains(where: { $0.record.id == app.id }) else { return }
         let id = githubBinding(for: app)?.id
         githubBindings.removeAll { $0.installationPath == app.id || $0.id == id }
         persistGitHubBindings()

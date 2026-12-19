@@ -20,12 +20,22 @@ struct SettingsView: View {
 
             Form {
                 providerSection
-                caskCatalogSection
+                Section("Sparkle") {
+                    Toggle("包括预发布版本", isOn: $model.includePreReleases)
+                }
                 scanLocationsSection
                 customRulesSection
             }
             .formStyle(.grouped)
             .tabItem { Label("来源", systemImage: "square.stack.3d.up") }
+
+            Form {
+                installationSection
+                caskCatalogSection
+            }
+            .formStyle(.grouped)
+            .task { await model.detectHomebrew() }
+            .tabItem { Label("Homebrew", systemImage: "shippingbox") }
 
             Form { aboutSection }
                 .formStyle(.grouped)
@@ -48,16 +58,31 @@ struct SettingsView: View {
     private var checkingSection: some View {
         Section("检查更新") {
             Toggle("每天自动检查一次", isOn: $model.dailyCheck)
+            Toggle("在窗口底部显示上次检查时间", isOn: $model.showLastCheck)
+                .accessibilityIdentifier("show-last-check")
             Button("按当前设置重新检查") { model.checkNow() }
-                .disabled(model.isChecking || model.isUpgrading)
+                .disabled(model.isChecking)
+        }
+    }
+
+    private var installationSection: some View {
+        Section("安装状态") {
+            Text(model.brewStatus.message).textSelection(.enabled)
+            if let message = model.brewMessage { Text(message).font(.callout).foregroundStyle(.secondary) }
+            HStack {
+                if model.brewStatus == .missing {
+                    Button("安装 Homebrew") { model.installHomebrew() }
+                        .buttonStyle(.borderedProminent)
+                }
+                Button("重新检测") { Task { await model.detectHomebrew() } }
+                Link("官方安装说明", destination: URL(string: "https://docs.brew.sh/Installation")!)
+            }.disabled(model.installingBrew)
+            Toggle("未安装时不再提醒", isOn: $model.suppressBrewPrompt)
         }
     }
 
     @ViewBuilder private var caskCatalogSection: some View {
-        Section("Sparkle") {
-            Toggle("包括预发布版本", isOn: $model.includePreReleases)
-        }
-        Section("Homebrew") {
+        Section("检查范围") {
             Toggle("包括命令行软件包", isOn: $model.includeFormulae)
             Toggle("为手动安装的应用匹配 Cask", isOn: Binding(
                 get: { model.matchManualCasks }, set: { model.setMatchManualCasks($0) }))
@@ -126,6 +151,7 @@ struct SettingsView: View {
                 CustomRuleRow(rule: rule,
                     onToggle: { model.setCustomRuleEnabled(rule, enabled: $0) },
                     onRemove: { model.removeCustomRule(rule) })
+                    .disabled(!model.canEditRule(rule))
             }
             Button("添加规则…") { showRuleEditor = true }
                 .accessibilityIdentifier("custom-source-add")
@@ -239,5 +265,25 @@ private struct CustomRuleRow: View {
 
     private var subtitle: String {
         rule.identitySummary + " · " + rule.probe.kind.title
+    }
+}
+
+struct HomebrewPrompt: View {
+    @Bindable var model: UpdateModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("是否安装 Homebrew？", systemImage: "shippingbox").font(.title2.bold())
+            Text("Homebrew 是一款免费、开源的 macOS 软件包管理工具。安装后，你可以在 UpPear 中将符合条件的应用交给 Homebrew 管理，检查并批量安装更新。")
+            Text("安装将在「终端」中进行，期间可能需要输入 Mac 登录密码。不安装也可以继续使用 UpPear 的其他功能。")
+                .foregroundStyle(.secondary)
+            Toggle("不再提醒", isOn: $model.suppressBrewPrompt)
+            HStack {
+                Spacer()
+                Button("暂不安装") { model.brewPrompt = false }.keyboardShortcut(.cancelAction)
+                Button("安装 Homebrew") { model.installHomebrew() }
+                    .buttonStyle(.borderedProminent).disabled(model.installingBrew)
+            }
+        }.padding(26).frame(width: 440).fixedSize(horizontal: false, vertical: true)
     }
 }

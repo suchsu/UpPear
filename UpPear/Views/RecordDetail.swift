@@ -25,7 +25,72 @@ struct RecordDetail: View {
                     if let version = record.availableVersion {
                         GridRow { Text(record.source == .steam ? "分支构建" : "来源版本").foregroundStyle(.secondary); Text(version) }
                     }
+                    if let installedBuild = record.installedBuild { GridRow { Text("构建号").foregroundStyle(.secondary); Text(installedBuild) } }
+                    if let build = record.availableBuild { GridRow { Text("新构建号").foregroundStyle(.secondary); Text(build) } }
+                    if let path = record.app?.path ?? record.popClip?.packageURL {
+                        GridRow(alignment: .firstTextBaseline) {
+                            Text("安装路径").foregroundStyle(.secondary)
+                            Text(path.path).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        }
+                    }
+                    if let region = record.foundInRegion { GridRow { Text("商店地区").foregroundStyle(.secondary); Text(region) } }
+                    if let query = record.appStoreQuery {
+                        GridRow {
+                            Text(query.isCached ? "数据时间" : "检查时间").foregroundStyle(.secondary)
+                            Text(query.versionCheckedAt ?? query.checkedAt, format: .dateTime.year().month().day().hour().minute())
+                        }
+                        if let date = query.issue?.retryAt {
+                            GridRow { Text("可重试时间").foregroundStyle(.secondary); Text(date, format: .dateTime.hour().minute()) }
+                        }
+                    }
+                    if let info = record.microsoft {
+                        GridRow { Text("微软标识符").foregroundStyle(.secondary); Text(info.applicationID) }
+                        if let channel = info.channel { GridRow { Text("更新频道").foregroundStyle(.secondary); Text(channel) } }
+                    }
+                    if let info = record.github {
+                        GridRow { Text("GitHub 仓库").foregroundStyle(.secondary); Text(info.binding.repository.slug) }
+                        GridRow { Text("发布流").foregroundStyle(.secondary); Text(info.binding.stream.title) }
+                        if let manifest = info.binding.requiredManifestAsset {
+                            GridRow { Text("更新频道").foregroundStyle(.secondary); Text(manifest.replacingOccurrences(of: "-mac.yml", with: "")) }
+                        }
+                        if !info.binding.branch.isEmpty { GridRow { Text("分支").foregroundStyle(.secondary); Text(info.binding.branch) } }
+                        if let tag = info.releaseTag { GridRow { Text("版本标签").foregroundStyle(.secondary); Text(tag) } }
+                        if let name = info.assetName { GridRow { Text("安装产物").foregroundStyle(.secondary); Text(name) } }
+                    }
+                    if let info = record.electron {
+                        GridRow { Text("更新频道").foregroundStyle(.secondary); Text(info.channel) }
+                        GridRow { Text("适用 Mac").foregroundStyle(.secondary); Text(info.architecture == "arm64" ? "Apple Silicon" : "Intel") }
+                    }
+                    if let info = record.steam {
+                        if let id = info.appID { GridRow { Text("Steam App ID").foregroundStyle(.secondary); Text(id) } }
+                        if let branch = info.branch { GridRow { Text("本地分支").foregroundStyle(.secondary); Text(branch) } }
+                        if let date = info.checkedAt { GridRow { Text("检查时间").foregroundStyle(.secondary); Text(date, format: .dateTime.year().month().day().hour().minute()) } }
+                    }
+                    if let info = record.popClip {
+                        GridRow { Text("扩展标识符").foregroundStyle(.secondary); Text(info.identifier ?? "未知") }
+                        GridRow { Text("当前 PopClip").foregroundStyle(.secondary); Text("\(info.host.appVersion) (\(info.host.appBuildNumber ?? "未知构建"))") }
+                        if let version = info.latestVersion { GridRow { Text("官方最新版").foregroundStyle(.secondary); Text(version) } }
+                        if let version = info.compatibleVersion { GridRow { Text("兼容更新版本").foregroundStyle(.secondary); Text(version) } }
+                        if let build = info.minimumHostBuild {
+                            GridRow { Text("所需 PopClip").foregroundStyle(.secondary); Text("\(info.minimumHostVersion.map { $0 + " · " } ?? "")构建 \(build)+") }
+                        }
+                        if let os = info.minimumMacOS { GridRow { Text("所需 macOS").foregroundStyle(.secondary); Text("\(os)+") } }
+                        if let date = info.checkedAt {
+                            GridRow { Text(info.isStale ? "缓存数据时间" : "官方数据时间").foregroundStyle(.secondary); Text(date, format: .dateTime.year().month().day().hour().minute()) }
+                        }
+                        if info.isCached { GridRow { Text("数据来源").foregroundStyle(.secondary); Text(info.isStale ? "过期缓存，等待核实" : "有效的官方目录缓存") } }
+                    }
+                    if let info = record.custom {
+                        GridRow { Text("自定义规则").foregroundStyle(.secondary); Text(info.ruleName) }
+                        GridRow { Text("探测方式").foregroundStyle(.secondary); Text(info.probeSummary) }
+                        if let matched = info.matchedText {
+                            GridRow { Text("命中文本").foregroundStyle(.secondary); Text(matched).textSelection(.enabled) }
+                        }
+                        GridRow { Text("检查时间").foregroundStyle(.secondary); Text(info.checkedAt, format: .dateTime.year().month().day().hour().minute()) }
+                    }
+                    if let date = record.releaseDate { GridRow { Text("发布日期").foregroundStyle(.secondary); Text(String(date.prefix(10))) } }
                 }.font(.callout).textSelection(.enabled)
+                primaryActions
                 if let info = record.popClip, let compatibility = info.compatibility {
                     Text(compatibility).font(.callout).foregroundStyle(record.state == .incompatible || info.isStale ? .orange : .secondary)
                 }
@@ -44,77 +109,12 @@ struct RecordDetail: View {
                         }
                     }
                 }
-                primaryActions
                 if case .sparkleInstall = ActionResolver.action(for: record) {
                     Text("更新时应用可能会退出并重新打开，请先保存工作。")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if let reference = record.caskReference, record.state != .skipped {
                     adoptionSection(reference)
-                }
-                DisclosureGroup("详细信息") {
-                    Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 12) {
-                        if let installedBuild = record.installedBuild { GridRow { Text("构建号").foregroundStyle(.secondary); Text(installedBuild) } }
-                        if let build = record.availableBuild { GridRow { Text("新构建号").foregroundStyle(.secondary); Text(build) } }
-                        if let region = record.foundInRegion { GridRow { Text("商店地区").foregroundStyle(.secondary); Text(region) } }
-                        if let query = record.appStoreQuery {
-                            GridRow {
-                                Text(query.isCached ? "数据时间" : "检查时间").foregroundStyle(.secondary)
-                                Text(query.versionCheckedAt ?? query.checkedAt, format: .dateTime.year().month().day().hour().minute())
-                            }
-                            if let date = query.issue?.retryAt {
-                                GridRow { Text("可重试时间").foregroundStyle(.secondary); Text(date, format: .dateTime.hour().minute()) }
-                            }
-                        }
-                        if let info = record.microsoft {
-                            GridRow { Text("微软标识符").foregroundStyle(.secondary); Text(info.applicationID) }
-                            if let channel = info.channel { GridRow { Text("更新频道").foregroundStyle(.secondary); Text(channel) } }
-                        }
-                        if let info = record.github {
-                            GridRow { Text("GitHub 仓库").foregroundStyle(.secondary); Text(info.binding.repository.slug) }
-                            GridRow { Text("发布流").foregroundStyle(.secondary); Text(info.binding.stream.title) }
-                            if let manifest = info.binding.requiredManifestAsset {
-                                GridRow { Text("更新频道").foregroundStyle(.secondary); Text(manifest.replacingOccurrences(of: "-mac.yml", with: "")) }
-                            }
-                            if !info.binding.branch.isEmpty { GridRow { Text("分支").foregroundStyle(.secondary); Text(info.binding.branch) } }
-                            if let tag = info.releaseTag { GridRow { Text("版本标签").foregroundStyle(.secondary); Text(tag) } }
-                            if let name = info.assetName { GridRow { Text("安装产物").foregroundStyle(.secondary); Text(name) } }
-                        }
-                        if let info = record.electron {
-                            GridRow { Text("更新频道").foregroundStyle(.secondary); Text(info.channel) }
-                            GridRow { Text("适用 Mac").foregroundStyle(.secondary); Text(info.architecture == "arm64" ? "Apple Silicon" : "Intel") }
-                        }
-                        if let info = record.steam {
-                            if let id = info.appID { GridRow { Text("Steam App ID").foregroundStyle(.secondary); Text(id) } }
-                            if let branch = info.branch { GridRow { Text("本地分支").foregroundStyle(.secondary); Text(branch) } }
-                            if let date = info.checkedAt { GridRow { Text("检查时间").foregroundStyle(.secondary); Text(date, format: .dateTime.year().month().day().hour().minute()) } }
-                        }
-                        if let info = record.popClip {
-                            GridRow { Text("扩展标识符").foregroundStyle(.secondary); Text(info.identifier ?? "未知") }
-                            GridRow { Text("当前 PopClip").foregroundStyle(.secondary); Text("\(info.host.appVersion) (\(info.host.appBuildNumber ?? "未知构建"))") }
-                            if let version = info.latestVersion { GridRow { Text("官方最新版").foregroundStyle(.secondary); Text(version) } }
-                            if let version = info.compatibleVersion { GridRow { Text("兼容更新版本").foregroundStyle(.secondary); Text(version) } }
-                            if let build = info.minimumHostBuild {
-                                GridRow { Text("所需 PopClip").foregroundStyle(.secondary); Text("\(info.minimumHostVersion.map { $0 + " · " } ?? "")构建 \(build)+") }
-                            }
-                            if let os = info.minimumMacOS { GridRow { Text("所需 macOS").foregroundStyle(.secondary); Text("\(os)+") } }
-                            if let date = info.checkedAt {
-                                GridRow { Text(info.isStale ? "缓存数据时间" : "官方数据时间").foregroundStyle(.secondary); Text(date, format: .dateTime.year().month().day().hour().minute()) }
-                            }
-                            if info.isCached { GridRow { Text("数据来源").foregroundStyle(.secondary); Text(info.isStale ? "过期缓存，等待核实" : "有效的官方目录缓存") } }
-                        }
-                        if let info = record.custom {
-                            GridRow { Text("自定义规则").foregroundStyle(.secondary); Text(info.ruleName) }
-                            GridRow { Text("探测方式").foregroundStyle(.secondary); Text(info.probeSummary) }
-                            if let matched = info.matchedText {
-                                GridRow { Text("命中文本").foregroundStyle(.secondary); Text(matched).textSelection(.enabled) }
-                            }
-                            GridRow { Text("检查时间").foregroundStyle(.secondary); Text(info.checkedAt, format: .dateTime.year().month().day().hour().minute()) }
-                        }
-                        if let date = record.releaseDate { GridRow { Text("发布日期").foregroundStyle(.secondary); Text(String(date.prefix(10))) } }
-                    }.font(.callout).textSelection(.enabled)
-                    if let app = record.app { Text(app.path.path).font(.caption).foregroundStyle(.tertiary).textSelection(.enabled) }
-                    if let info = record.popClip { Text(info.packageURL.path).font(.caption).foregroundStyle(.tertiary).textSelection(.enabled) }
                 }
                 if let notes = record.releaseNotes, !notes.isEmpty {
                     Divider()
@@ -139,7 +139,7 @@ struct RecordDetail: View {
                                 github: { showGitHubSource = true }, custom: { showCustomSource = true })
             } label: {
                 Text(record.source == .unsupported ? "选择渠道…" : record.channelTitle)
-            }.disabled(model.isChecking || model.isUpgrading || !model.pendingSparkleBulk.isEmpty)
+            }.disabled(!model.canSelectChannel(record))
                 .accessibilityIdentifier("record-update-channel")
         } else {
             Text(record.source.title)
@@ -152,7 +152,7 @@ struct RecordDetail: View {
             Text("版本参考：Homebrew Cask（\(reference.token)）").font(.callout)
             if status == .ready {
                 Button("交给 Homebrew 管理（Adopt）") { model.adopt(record) }
-                    .disabled(model.isChecking || model.isUpgrading)
+                    .disabled(!model.canEdit(record) || !model.canUpgrade(.homebrew))
                     .accessibilityIdentifier("cask-adopt")
             }
             Text(status.explanation).font(.caption).foregroundStyle(.secondary)
@@ -160,62 +160,47 @@ struct RecordDetail: View {
     }
 
     private var primaryActions: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                if record.state == .skipped {
+        let skipped = model.skippedVersions[record.id]
+        let ignored = model.ignoredIDs.contains(record.id)
+        let retry = record.source == .appStore && [.failed, .unverified].contains(record.state)
+        let querying = model.retryingAppStoreIDs.contains(record.id)
+        return VStack(alignment: .leading, spacing: 8) {
+            ActionFlow {
+                if ignored {
                     Button("恢复自动检查") { model.toggleIgnored(record) }
-                        .buttonStyle(.borderedProminent).tint(.green)
-                        .disabled(model.isChecking || model.isUpgrading)
-                } else if model.skippedVersions[record.id] != nil {
+                        .buttonStyle(DetailPrimaryButton()).disabled(!model.canEdit(record))
+                } else if skipped != nil {
                     Button("恢复此更新") { model.restoreSkippedUpdate(record) }
-                        .buttonStyle(.borderedProminent).tint(.green)
-                        .disabled(model.isChecking || model.isUpgrading)
+                        .buttonStyle(DetailPrimaryButton()).disabled(!model.canEdit(record))
                         .accessibilityIdentifier("record-restore-update")
-                } else if record.state != .versionSkipped {
-                    if record.source == .appStore, [.failed, .unverified].contains(record.state) {
-                        Button { model.retryAppStore(record) } label: {
-                            HStack {
-                                if model.retryingAppStoreIDs.contains(record.id) { ProgressView().controlSize(.small) }
-                                Text(model.retryingAppStoreIDs.contains(record.id) ? "正在查询" : "重试查询")
-                            }
-                        }.buttonStyle(.borderedProminent).tint(.green)
-                            .disabled(model.isChecking || model.isUpgrading || model.ignoredIDs.contains(record.id) || model.retryingAppStoreIDs.contains(record.id))
-                            .accessibilityIdentifier("record-retry-app-store")
-                    } else {
-                        sourceAction.buttonStyle(.borderedProminent).tint(.green)
-                    }
+                } else if retry {
+                    Button(querying ? "正在查询" : "重试查询") { model.retryAppStore(record) }
+                        .buttonStyle(DetailPrimaryButton())
+                        .disabled(!model.canEdit(record) || querying)
+                        .accessibilityIdentifier("record-retry-app-store")
+                } else {
+                    sourceAction.buttonStyle(DetailPrimaryButton())
                 }
-                Menu {
-                    RecordCommands(record: record, model: model)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("更多操作")
+                if !ignored {
+                    if retry && skipped != nil {
+                        Button(querying ? "正在查询" : "重试查询") { model.retryAppStore(record) }
+                            .disabled(!model.canEdit(record) || querying)
+                    }
+                    if querying { Button("取消查询") { model.cancelAppStoreRetry(record.id) } }
+                    if retry || (skipped != nil && record.state != .versionSkipped) { sourceAction }
+                }
+                RecordCommands(record: record, model: model, inDetail: true)
             }
-            if let skipped = model.skippedVersions[record.id] {
+            if let skipped {
                 Label("已跳过 \(skipped.displayVersion)", systemImage: "forward.end")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            if model.skippedVersions[record.id] != nil, record.state != .versionSkipped,
-               !(record.source == .appStore && [.failed, .unverified].contains(record.state)) {
-                sourceAction.buttonStyle(.bordered)
-            }
-            if record.source == .appStore, [.failed, .unverified].contains(record.state), record.state != .versionSkipped {
-                if model.skippedVersions[record.id] != nil {
-                    Button(model.retryingAppStoreIDs.contains(record.id) ? "正在查询" : "重试查询") { model.retryAppStore(record) }
-                        .disabled(model.isChecking || model.isUpgrading || model.ignoredIDs.contains(record.id) || model.retryingAppStoreIDs.contains(record.id))
-                        .accessibilityIdentifier("record-retry-app-store")
-                }
-                if model.retryingAppStoreIDs.contains(record.id) {
-                    Button("取消查询") { model.cancelAppStoreRetry(record.id) }.buttonStyle(.borderless)
-                }
-                sourceAction.buttonStyle(.bordered)
             }
         }
     }
 
     private var sourceAction: some View {
         Button(ActionResolver.action(for: record, primaryRegion: model.primaryRegion).title) { model.performAction(record) }
-            .disabled(model.isChecking || model.isUpgrading).accessibilityIdentifier("record-action")
+            .disabled(!model.canPerform(record)).accessibilityIdentifier("record-action")
     }
 
     private static func plainNotes(_ string: String) -> String {
@@ -257,7 +242,7 @@ struct ChannelCommands: View {
             Button(record.custom == nil ? "配置自定义来源…" : "修改自定义来源…") { custom() }
                 .accessibilityIdentifier("custom-edit-source")
         }
-        .disabled(model.isChecking || model.isUpgrading || !model.pendingSparkleBulk.isEmpty)
+        .disabled(!model.canSelectChannel(record))
     }
 }
 
@@ -265,23 +250,74 @@ struct RecordCommands: View {
     let record: UpdateRecord
     @Bindable var model: UpdateModel
 
+    var inDetail = false
+
     var body: some View {
-        if model.skippedVersions[record.id] != nil {
+        if !inDetail && model.skippedVersions[record.id] != nil {
             Button("恢复此更新") { model.restoreSkippedUpdate(record) }
-                .disabled(model.isChecking || model.isUpgrading)
-        } else if SkippedUpdate(record: record) != nil {
+                .disabled(!model.canEdit(record))
+        } else if model.skippedVersions[record.id] == nil && SkippedUpdate(record: record) != nil {
             Button("跳过此更新") { model.skipUpdate(record) }
-                .disabled(model.isChecking || model.isUpgrading)
+                .disabled(!model.canEdit(record))
                 .accessibilityIdentifier("record-skip-update")
         }
-        Button(model.ignoredIDs.contains(record.id) ? "恢复自动检查" : "忽略此项目") { model.toggleIgnored(record) }
-            .disabled(model.isChecking || model.isUpgrading)
+        if !inDetail || !model.ignoredIDs.contains(record.id) {
+            Button(model.ignoredIDs.contains(record.id) ? "恢复自动检查" : "忽略此项目") { model.toggleIgnored(record) }
+                .disabled(!model.canEdit(record))
+        }
         if let app = record.app {
             Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([app.path]) }
         }
         if let info = record.popClip {
             Button("在 Finder 中显示扩展") { NSWorkspace.shared.activateFileViewerSelecting([info.packageURL]) }
-            Button("安装后重新检查") { model.checkNow() }.disabled(model.isChecking || model.isUpgrading)
+            Button("安装后重新检查") { model.checkNow() }.disabled(model.isChecking)
+        }
+    }
+}
+
+private struct DetailPrimaryButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.medium)
+            .foregroundStyle(enabled ? Color.white : .secondary)
+            .padding(.horizontal, 12).frame(minHeight: 24)
+            .background(enabled ? Color(red: 0.10, green: 0.48, blue: 0.27) : Color.secondary.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 7))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// Keep the reading and keyboard order of the buttons when rows wrap.
+private struct ActionFlow: Layout {
+    private func arrange(_ children: Subviews, width: CGFloat) -> ([CGRect], CGSize) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0
+        for child in children {
+            let size = child.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y = bottom + 9
+            }
+            let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+            frames.append(frame)
+            x = frame.maxX + 8
+            right = max(right, frame.maxX)
+            bottom = max(bottom, frame.maxY)
+        }
+        return (frames, CGSize(width: right, height: bottom))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity).1
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = arrange(subviews, width: bounds.width).0
+        for (child, frame) in zip(subviews, frames) {
+            child.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                        proposal: ProposedViewSize(frame.size))
         }
     }
 }

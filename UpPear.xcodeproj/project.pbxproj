@@ -28,6 +28,7 @@
 		C10000000000000000000222 /* NOTICE.md in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000122 /* NOTICE.md */; };
 		C10000000000000000000223 /* THIRD_PARTY_NOTICES.md in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000123 /* THIRD_PARTY_NOTICES.md */; };
 		C10000000000000000000224 /* Sparkle-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000124 /* Sparkle-LICENSE.txt */; };
+		D21000000000000000000203 /* RefreshCask.rb in Resources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000103 /* RefreshCask.rb */; };
 		C10000000000000000000225 /* UpPear.icon in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000125 /* UpPear.icon */; };
 		C10000000000000000000230 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000021 /* Sparkle */; };
 		C10000000000000000000212 /* MicrosoftAutoUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000112 /* MicrosoftAutoUpdateChecker.swift */; };
@@ -37,6 +38,8 @@
 		C10000000000000000000216 /* SkippedUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000116 /* SkippedUpdate.swift */; };
 		C10000000000000000000217 /* SelfUpdater.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000117 /* SelfUpdater.swift */; };
 		D12000000000000000000201 /* SourceBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12000000000000000000101 /* SourceBinding.swift */; };
+		D21000000000000000000201 /* CaskReceiptSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000101 /* CaskReceiptSync.swift */; };
+		D21000000000000000000202 /* HomebrewInstallation.swift in Sources */ = {isa = PBXBuildFile; fileRef = D21000000000000000000102 /* HomebrewInstallation.swift */; };
 		D12000000000000000000202 /* UpdateManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12000000000000000000102 /* UpdateManifest.swift */; };
 		D12000000000000000000203 /* SourceDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12000000000000000000103 /* SourceDiscovery.swift */; };
 		D12000000000000000000204 /* ElectronUpdateChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12000000000000000000104 /* ElectronUpdateChecker.swift */; };
@@ -90,6 +93,7 @@
 		B10000000000000000000122 /* NOTICE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = NOTICE.md; sourceTree = "<group>"; };
 		B10000000000000000000123 /* THIRD_PARTY_NOTICES.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = THIRD_PARTY_NOTICES.md; sourceTree = "<group>"; };
 		B10000000000000000000124 /* Sparkle-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Sparkle-LICENSE.txt"; sourceTree = "<group>"; };
+		D21000000000000000000103 /* RefreshCask.rb */ = {isa = PBXFileReference; lastKnownFileType = text; path = "RefreshCask.rb"; sourceTree = "<group>"; };
 		B10000000000000000000125 /* UpPear.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = UpPear.icon; sourceTree = "<group>"; };
 		B10000000000000000000112 /* MicrosoftAutoUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MicrosoftAutoUpdateChecker.swift; sourceTree = "<group>"; };
 		B10000000000000000000113 /* PopClipExtensionScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopClipExtensionScanner.swift; sourceTree = "<group>"; };
@@ -98,6 +102,8 @@
 		B10000000000000000000116 /* SkippedUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkippedUpdate.swift; sourceTree = "<group>"; };
 		B10000000000000000000117 /* SelfUpdater.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelfUpdater.swift; sourceTree = "<group>"; };
 		D12000000000000000000101 /* SourceBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceBinding.swift; sourceTree = "<group>"; };
+		D21000000000000000000101 /* CaskReceiptSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaskReceiptSync.swift; sourceTree = "<group>"; };
+		D21000000000000000000102 /* HomebrewInstallation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomebrewInstallation.swift; sourceTree = "<group>"; };
 		D12000000000000000000102 /* UpdateManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateManifest.swift; sourceTree = "<group>"; };
 		D12000000000000000000103 /* SourceDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDiscovery.swift; sourceTree = "<group>"; };
 		D12000000000000000000104 /* ElectronUpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectronUpdateChecker.swift; sourceTree = "<group>"; };
@@ -205,6 +211,8 @@
 				D12000000000000000000103 /* SourceDiscovery.swift */,
 				D12000000000000000000102 /* UpdateManifest.swift */,
 				D12000000000000000000101 /* SourceBinding.swift */,
+				D21000000000000000000101 /* CaskReceiptSync.swift */,
+				D21000000000000000000102 /* HomebrewInstallation.swift */,
 				B1000000000000000000010D /* Networking.swift */,
 				B1000000000000000000010E /* SparkleUpdateChecker.swift */,
 				B1000000000000000000010F /* UpdateAction.swift */,
@@ -238,6 +246,7 @@
 				B10000000000000000000122 /* NOTICE.md */,
 				B10000000000000000000123 /* THIRD_PARTY_NOTICES.md */,
 				B10000000000000000000124 /* Sparkle-LICENSE.txt */,
+				D21000000000000000000103 /* RefreshCask.rb */,
 				B10000000000000000000125 /* UpPear.icon */,
 			);
 			path = UpPear/Resources;
@@ -312,6 +321,7 @@
 				C10000000000000000000222 /* NOTICE.md in Resources */,
 				C10000000000000000000223 /* THIRD_PARTY_NOTICES.md in Resources */,
 				C10000000000000000000224 /* Sparkle-LICENSE.txt in Resources */,
+				D21000000000000000000203 /* RefreshCask.rb in Resources */,
 				C10000000000000000000225 /* UpPear.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -324,6 +334,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				D12000000000000000000201 /* SourceBinding.swift in Sources */,
+				D21000000000000000000201 /* CaskReceiptSync.swift in Sources */,
+				D21000000000000000000202 /* HomebrewInstallation.swift in Sources */,
 				D12000000000000000000202 /* UpdateManifest.swift in Sources */,
 				D12000000000000000000203 /* SourceDiscovery.swift in Sources */,
 				D12000000000000000000204 /* ElectronUpdateChecker.swift in Sources */,
@@ -440,7 +452,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpPear/Resources/Info.plist;
@@ -448,7 +460,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.0.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.uppear.UpPear;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -464,7 +476,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 14;
+				CURRENT_PROJECT_VERSION = 15;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = UpPear/Resources/Info.plist;
@@ -472,7 +484,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 2.0.0;
+				MARKETING_VERSION = 2.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = org.uppear.UpPear;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

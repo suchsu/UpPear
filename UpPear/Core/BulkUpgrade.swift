@@ -176,9 +176,12 @@ public enum BulkUpgradePlanner {
     /// Sparkle installations are sequential: two installers touching the same
     /// disk at once is a reliable way to corrupt an app bundle.
     public static func sparkleTargets(in records: [UpdateRecord]) -> [UpdateRecord] {
-        records.filter { record in
-            guard record.source == .sparkle else { return false }
-            if case .sparkleInstall = ActionResolver.action(for: record) { return true }
+        var seen = Set<String>()
+        return records.filter { record in
+            guard record.source == .sparkle, !record.isPinned else { return false }
+            if case .sparkleInstall = ActionResolver.action(for: record) {
+                return seen.insert(record.app?.installationFileID ?? record.app?.id ?? record.id).inserted
+            }
             return false
         }
     }
@@ -206,5 +209,17 @@ public enum BulkUpgradePlanner {
 
     public static func appStoreTargets(in records: [UpdateRecord]) -> [UpdateRecord] {
         records.filter { $0.source == .appStore && $0.state == .updateAvailable }
+    }
+}
+
+extension UpdateRecord {
+    var caskNames: Set<String> {
+        var names = Set(excludedCasks ?? [])
+        if source == .homebrewCask, let packageName { names.insert(packageName) }
+        if let token = caskReference?.token { names.insert(token) }
+        for candidate in channelCandidates ?? [] where candidate.source == .homebrewCask {
+            if let name = candidate.packageName { names.insert(name) }
+        }
+        return names
     }
 }

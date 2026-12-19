@@ -258,7 +258,7 @@ public struct ScanSnapshot: Codable, Sendable {
     // 8: recognize the international QwenWork desktop app.
     // 9: resolve embedded components and reference-only Cask matches.
     // 10: retain update candidates for channel selection and Cask exclusions.
-    public static let currentSchemaVersion = 10
+    public static let currentSchemaVersion = 11
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]

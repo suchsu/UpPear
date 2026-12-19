@@ -120,7 +120,7 @@ struct CustomSourceSheet: View {
                 if record?.app != nil, let existing = model.customRules.first(where: { $0.id == draft.id }) {
                     Button("解除并删除这条规则") {
                         model.removeCustomRule(existing); dismiss()
-                    }
+                    }.disabled(!model.canEditRule(existing))
                 }
                 Spacer()
                 Button(testing ? "正在测试…" : "测试") { runTest() }
@@ -128,7 +128,7 @@ struct CustomSourceSheet: View {
                     .help(testApp == nil ? "当前没有能匹配此规则的应用可供测试" : "用本机匹配到的应用执行一次检查")
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("保存") { save() }.buttonStyle(.borderedProminent)
-                    .disabled(testing)
+                    .disabled(testing || !model.canEditRule(draft))
                     .accessibilityIdentifier("custom-source-save")
             }
         }

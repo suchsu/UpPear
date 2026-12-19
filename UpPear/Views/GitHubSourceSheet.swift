@@ -98,6 +98,7 @@ struct GitHubSourceSheet: View {
             HStack {
                 if let app = record.app, model.githubBinding(for: app) != nil {
                     Button("解除手动绑定") { model.removeGitHubBinding(for: app); dismiss() }
+                        .disabled(!model.canSelectChannel(record))
                 }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -107,7 +108,7 @@ struct GitHubSourceSheet: View {
                 Button("保存来源") {
                     guard let binding = previewBinding else { return }
                     model.saveGitHubBinding(binding); dismiss()
-                }.buttonStyle(.borderedProminent).disabled(previewBinding == nil || checking)
+                }.buttonStyle(.borderedProminent).disabled(previewBinding == nil || checking || !model.canSelectChannel(record))
                     .accessibilityIdentifier("github-save")
             }
         }.padding(24).frame(width: 700, height: 600)

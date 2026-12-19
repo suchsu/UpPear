@@ -30,7 +30,7 @@ struct UpPearApp: App {
             CommandGroup(after: .newItem) {
                 Button("检查软件更新") { model.checkNow() }
                     .keyboardShortcut("r", modifiers: .command)
-                    .disabled(model.isChecking || model.isUpgrading)
+                    .disabled(model.isChecking)
             }
             CommandGroup(replacing: .appTermination) {
                 Button("退出 UpPear") { NSApplication.shared.terminate(nil) }

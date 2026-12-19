@@ -78,13 +78,13 @@ struct MainWindow: View {
     @State private var query: LibraryQuery
     @State private var sheet: LibrarySheet?
     @State private var showWarnings = false
+    @Environment(\.controlActiveState) private var activeState
 
     init(model: UpdateModel, query: LibraryQuery = LibraryQuery()) {
         self.model = model
         _query = State(initialValue: query)
     }
 
-    private var busy: Bool { model.isChecking || model.isUpgrading }
     private func navigate(_ page: AppFilter) {
         guard page != query.page else { return }
         query = LibraryQuery(page: page, showSkipped: page == .ignored && model.ignoredCount == 0 && !model.skippedVersions.isEmpty)
@@ -122,13 +122,13 @@ struct MainWindow: View {
                         .padding(.horizontal, 18).frame(height: 36)
                 }
                 library(visible)
-                Divider()
+                if showsStatus || model.errorMessage != nil || model.noticeMessage != nil { Divider() }
                 if let error = model.errorMessage {
                     message(error, error: true) { model.errorMessage = nil }
                 } else if let notice = model.noticeMessage {
                     message(notice, error: false) { model.noticeMessage = nil }
                 }
-                statusBar(visible)
+                if showsStatus { statusBar(visible) }
             }
             .frame(minWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(query.page.title)
@@ -136,6 +136,12 @@ struct MainWindow: View {
             .toolbar { tools(sources) }
         }
         .tint(.pearAccent)
+        .task(id: activeState) {
+            // An application becoming active for Settings or its menu extra
+            // does not mean the library window has been brought forward.
+            if activeState == .key && NSApp.isActive { await model.detectHomebrew(foreground: true) }
+        }
+        .sheet(isPresented: $model.brewPrompt) { HomebrewPrompt(model: model) }
         .onChange(of: query.showSkipped) { _, _ in query.source = nil }
         .onChange(of: sources) { _, values in
             if let source = query.source, !values.contains(source) { query.source = nil }
@@ -190,7 +196,7 @@ struct MainWindow: View {
         ToolbarItemGroup {
             if query.page == .failed, !model.failedAppStoreRecords.isEmpty {
                 Button("重试商店查询", systemImage: "arrow.clockwise.circle") { model.retryFailedAppStore() }
-                    .disabled(busy || !model.retryingAppStoreIDs.isEmpty)
+                    .disabled(model.isChecking || !model.retryingAppStoreIDs.isEmpty)
             }
             Menu {
                 Picker("筛选来源", selection: $query.source) {
@@ -208,7 +214,7 @@ struct MainWindow: View {
                 Button("取消检查", systemImage: "xmark.circle") { model.cancelCheck() }
             } else {
                 Button("检查更新", systemImage: "arrow.clockwise") { model.checkNow() }
-                    .disabled(model.isUpgrading).keyboardShortcut("r", modifiers: .command)
+                    .keyboardShortcut("r", modifiers: .command)
                     .help("检查更新 (⌘R)")
             }
         }
@@ -259,7 +265,13 @@ struct MainWindow: View {
     private func sectionHeader(_ section: BulkUpgradeSection) -> some View {
         Group {
             if section.group == .sparkle, let session = runningBatch {
-                SparkleQueueSummary(session: session, onStop: model.cancelBulkUpgrade)
+                HStack {
+                    SparkleQueueSummary(session: session, onStop: model.cancelBulkUpgrade)
+                    if !model.bulkTargets(for: .sparkle).isEmpty {
+                        Button("加入队列") { model.upgradeAll(.sparkle) }
+                            .disabled(!model.canUpgrade(.sparkle) || query.isRestricted)
+                    }
+                }
             } else {
                 HStack(spacing: 7) {
                     Image(systemName: section.group.symbol).foregroundStyle(.secondary)
@@ -267,10 +279,10 @@ struct MainWindow: View {
                     Spacer()
                     if section.group.supportsBulkUpgrade {
                         let count = model.bulkTargets(for: section.group).count
-                        if count > 1 || (count == 1 && section.group == .appStore) {
+                        if count > 1 || (count == 1 && (section.group != .sparkle || model.isBulkRunning)) {
                             Button(section.group.bulkTitle) { model.upgradeAll(section.group) }
                                 .buttonStyle(.borderless).font(.callout.weight(.medium))
-                                .disabled(busy || model.isBulkRunning || query.isRestricted)
+                                .disabled(!model.canUpgrade(section.group) || query.isRestricted)
                                 .help(query.isRestricted ? "清除搜索和筛选后可批量处理" : section.group.bulkHelp)
                                 .accessibilityIdentifier("bulk-upgrade-\(section.group.rawValue)")
                         }
@@ -290,6 +302,11 @@ struct MainWindow: View {
         }.padding(.horizontal, 18).padding(.top, 8)
     }
 
+    private var showsStatus: Bool {
+        model.showLastCheck || model.isChecking || model.refreshRequested ||
+            model.bulkSession != nil || model.snapshot?.warnings.isEmpty == false
+    }
+
     private func statusBar(_ visible: [UpdateRecord]) -> some View {
         HStack(spacing: 10) {
             if model.isChecking {
@@ -306,9 +323,13 @@ struct MainWindow: View {
                     .overlay(alignment: .bottom) {
                         SparkleProgressLine(fraction: item.fraction, label: "\(item.name) 安装进度")
                     }
-            } else if let snapshot = model.snapshot {
-                Text("上次检查于 \(snapshot.completedAt, style: .relative)前")
-            } else { Text("尚未检查") }
+            } else if model.showLastCheck, !model.refreshRequested {
+                if let snapshot = model.snapshot {
+                    Text("上次检查于 \(snapshot.completedAt, style: .relative)前")
+                        .accessibilityIdentifier("last-check-time")
+                } else { Text("尚未检查") }
+            }
+            if model.refreshRequested { Text("更新结束后刷新").lineLimit(1) }
             Spacer()
             if let session = model.bulkSession, session.isFinished {
                 SparkleResult(session: session, dismiss: { model.bulkSession = nil })
@@ -372,7 +393,7 @@ private struct LibrarySheetContent: View {
                         Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
                     }.padding(14)
                 }.frame(width: 500, height: 510)
-                    .onChange(of: model.isUpgrading) { _, active in if active { dismiss() } }
+                    .onChange(of: model.canEdit(record)) { _, allowed in if !allowed && model.isUpgrading && !model.isChecking { dismiss() } }
             }
         } else {
             Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).padding(30)
@@ -418,12 +439,11 @@ private struct LibraryRow: View {
 
     private var installation: BulkUpgradeItem? {
         guard record.source == .sparkle, let session = model.bulkSession, !session.isFinished else { return nil }
-        return session.items.first { $0.id == record.id }
+        return session.items.first { $0.id == record.id && $0.state != .failed }
     }
 
     private var installed: String { record.installedVersion.isEmpty ? "未知" : record.installedVersion }
     private var latest: String { record.availableVersion ?? "未知" }
-    private var busy: Bool { model.isChecking || model.isUpgrading }
     private var retry: Bool { record.source == .appStore && [.failed, .unverified].contains(record.state) }
     private var isUpdate: Bool { record.state == .updateAvailable }
     private var action: UpdateAction { ActionResolver.action(for: record, primaryRegion: model.primaryRegion) }
@@ -514,7 +534,7 @@ private struct LibraryRow: View {
                     Image(systemName: "chevron.up.chevron.down").font(.caption2)
                 }.font(.callout).foregroundStyle(Color.pearAccent)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .disabled(busy).help("选择 \(record.name) 的更新渠道")
+                .disabled(!model.canSelectChannel(record)).help("选择 \(record.name) 的更新渠道")
                 .accessibilityIdentifier("channel-\(record.id)")
         } else if page != .updates || record.bulkGroup == .other {
             Text(record.source == .unsupported ? "未指定" : record.channelTitle)
@@ -549,7 +569,7 @@ private struct LibraryRow: View {
         } else if retry {
             command("重试") { model.retryAppStore(record) }
         } else if isUpdate && !record.isPinned {
-            command(action.shortTitle) { model.performAction(record) }
+            command(action.shortTitle, enabled: model.canPerform(record)) { model.performAction(record) }
                 .help(action.title + (record.source == .sparkle ? "，应用可能会退出并重新打开" : ""))
         } else if record.state == .unsupported && record.canConfigureChannel {
             command("配置渠道") { present(.detail) }
@@ -558,11 +578,11 @@ private struct LibraryRow: View {
         }
     }
 
-    private func command(_ title: String, run: @escaping () -> Void) -> some View {
+    private func command(_ title: String, enabled: Bool? = nil, run: @escaping () -> Void) -> some View {
         Button(action: run) {
             Text(title).lineLimit(1).frame(minWidth: 50)
         }.controlSize(.regular).buttonStyle(.bordered).buttonBorderShape(.capsule)
-            .disabled(busy).accessibilityIdentifier("action-\(record.id)")
+            .disabled(!(enabled ?? model.canEdit(record))).accessibilityIdentifier("action-\(record.id)")
     }
 }
 

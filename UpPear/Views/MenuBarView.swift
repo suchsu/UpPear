@@ -21,7 +21,7 @@ struct MenuBarView: View {
         if model.isChecking { Text(model.progress.message) }
         if model.isUpgrading { Text("正在升级 \(model.upgradingName ?? "软件")") }
         Divider()
-        Button("检查更新") { model.checkNow() }.disabled(model.isChecking || model.isUpgrading)
+        Button("检查更新") { model.checkNow() }.disabled(model.isChecking)
         if model.isChecking { Button("取消检查") { model.cancelCheck() } }
         Button("打开 UpPear") { openWindow(id: "main"); NSApplication.shared.activate() }
         SettingsLink { Text("设置…") }

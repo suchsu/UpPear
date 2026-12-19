@@ -4,7 +4,7 @@
 
 UpPear 是一款免费的原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
 
-[下载 UpPear 2.0.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
+[下载稳定版 UpPear 2.0.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
 
 支持 **macOS 14 或更高版本**。同一个安装包兼容 Apple Silicon 和 Intel Mac。
 
@@ -15,6 +15,12 @@ UpPear 是一款免费的原生 macOS 应用。它把来自 App Store、Homebrew
 3. 点击图标或应用名查看更新说明。可以单独更新，也可以用分组标题旁的按钮批量处理。
 
 已安装 UpPear 1.2.0 或更高版本的用户，可从菜单栏选择「检查 UpPear 更新…」。更早版本请手动安装。
+
+## 2.1 新功能
+
+- 在「设置 → 通用」中可以隐藏窗口底部的上次检查时间。检查进度和结果仍会显示。
+- 打开「查看详情」即可看到构建号和安装路径，也能直接跳过更新、忽略项目或在 Finder 中定位。
+- 在「设置 → Homebrew」查看安装状态。首次打开时，如未安装 Homebrew，可选择在终端交互安装，也可跳过或关闭提醒。安装完成后不会自动接管现有应用。
 
 ## 选择更新渠道
 
@@ -34,6 +40,10 @@ UpPear 是一款免费的原生 macOS 应用。它把来自 App Store、Homebrew
 | PopClip 扩展 | 对照官方目录检查版本和兼容性。下载后由 PopClip 确认安装。可单独忽略 PopClip 主程序，继续检查扩展。 |
 
 Sparkle 安装过程中，应用可能会退出并重新打开，请先保存工作。下载量按实际字节显示，行内百分比按下载、解压和安装阶段估算。批量进度按应用数量计算。
+
+安装期间，可以让其他 Sparkle 应用排队，也可以升级无冲突的 Homebrew 软件包或打开商店和官网。按 ⌘R 请求的刷新会合并到队列结束后的检查中。
+
+Sparkle 安装成功后，UpPear 会为部分由 Homebrew 管理的应用核对安装记录。只有签名、版本、安装位置、归属和关联命令都能确认时，才会通过 Homebrew 更新记录。此功能依赖 Homebrew 的内部接口，暂限于单个应用和直接指向应用内部的命令链接。若 Tap 暂未发布相同版本，UpPear 会在后续检查时重试核对。
 
 ## 手动安装的应用
 

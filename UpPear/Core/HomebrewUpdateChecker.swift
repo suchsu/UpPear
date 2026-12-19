@@ -34,8 +34,7 @@ enum HomebrewUpdateChecker {
     }
 
     static var executable: URL? {
-        ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: FileManager.default.isExecutableFile(atPath:))
-            .map { URL(fileURLWithPath: $0) }
+        HomebrewInstallation.currentExecutable
     }
 
     static func loadInstalledPackages(apps: [AppInfo], includeFormulae: Bool,
@@ -55,7 +54,9 @@ enum HomebrewUpdateChecker {
                     let metadata = isCask ? directory.appendingPathComponent(".metadata") : directory
                     let versions = (try? FileManager.default.contentsOfDirectory(atPath: metadata.path))?
                         .filter { !$0.hasPrefix(".") && !$0.hasSuffix(".json") } ?? []
-                    guard let latestVersion = versions.sorted(by: { PkgVersion($0) < PkgVersion($1) }).last else {
+                    guard let latestVersion = versions.max(by: {
+                        isCask ? CaskVersion($0) < CaskVersion($1) : PkgVersion($0) < PkgVersion($1)
+                    }) else {
                         warnings.append("无法读取 Homebrew 安装记录：\(name)")
                         continue
                     }
@@ -73,7 +74,8 @@ enum HomebrewUpdateChecker {
                     // A MAS app can leave stale Caskroom metadata behind. Its
                     // receipt owns the channel, so do not create a second row.
                     if artifactMatches.contains(where: \.isAppStore) { continue }
-                    let pinned = !isCask && FileManager.default.fileExists(atPath: prefix.appendingPathComponent("var/homebrew/pinned/\(name)").path)
+                    let pins = isCask ? "pinned_casks" : "pinned"
+                    let pinned = FileManager.default.fileExists(atPath: prefix.appendingPathComponent("var/homebrew/\(pins)/\(name)").path)
                     let matched: [AppInfo?] = artifactMatches.isEmpty ? [nil] : artifactMatches.map(Optional.some)
                     for app in matched {
                         packages.append(InstalledPackage(name: fullName, displayName: app?.appName,
@@ -129,7 +131,8 @@ enum HomebrewUpdateChecker {
         func record(_ state: CheckState, _ detail: String, available: String? = nil, homepage: URL? = nil) -> UpdateRecord {
             UpdateRecord(app: package.app, source: package.source, state: state, detail: detail,
                 id: package.id, name: package.displayName ?? package.name, installedVersion: installedVersion,
-                availableVersion: available, packageName: package.name, brewExecutable: package.brewExecutable,
+                availableVersion: available, isPreRelease: package.isCask && available.map { CaskVersion($0).isPrerelease } == true,
+                packageName: package.name, brewExecutable: package.brewExecutable,
                 isPinned: package.isPinned, homepage: homepage)
         }
         if package.version == "latest" {
@@ -143,7 +146,8 @@ enum HomebrewUpdateChecker {
                       let availableVersion = staticTapVersion(content: rbContent, isCask: package.isCask) else {
                     return record(.unsupported, "此自定义 tap 的版本无法从本地定义可靠读取。请使用 Homebrew 检查。")
                 }
-                let outdated = PkgVersion(availableVersion) > PkgVersion(installedVersion)
+                let outdated = isOutdated(package: package, actualVersion: installedVersion,
+                    latestVersion: availableVersion, apiBundleVersion: nil)
                 return record(outdated ? .updateAvailable : .current,
                     "依据本地 tap 定义检查；请先在终端运行 brew update 以刷新自定义 tap。", available: availableVersion)
             }
@@ -180,7 +184,7 @@ enum HomebrewUpdateChecker {
             if latestVersion == "latest" { return record(.unsupported, "更新源使用 latest，无法确认新版本。") }
             let outdated = isOutdated(package: package, actualVersion: installedVersion,
                 latestVersion: latestVersion, apiBundleVersion: bundleVersion)
-            let detail = package.isPinned ? "此 Formula 已固定版本，UpPear 不会替你解除固定。"
+            let detail = package.isPinned ? "此软件包已固定版本，UpPear 不会替你解除固定。"
                 : (outdated ? "可在终端中通过 Homebrew 单项升级。" : "Homebrew 更新源未显示更高版本。")
             return record(outdated ? .updateAvailable : .current, detail, available: latestVersion,
                           homepage: (json["homepage"] as? String).flatMap(URL.init(string:)))
@@ -191,9 +195,7 @@ enum HomebrewUpdateChecker {
     // app has already advanced through its own updater since brew installation.
     static func actualVersion(package: InstalledPackage) -> String {
         guard package.isCask, let app = package.app else { return package.version }
-        let appVer = Version(versionNumber: app.appVersion, buildNumber: nil)
-        let brewVer = Version(versionNumber: package.version.stripBrewRevisionSuffix(), buildNumber: nil)
-        return appVer > brewVer ? app.appVersion : package.version
+        return CaskVersion(app.appVersion) > CaskVersion(package.version) ? app.appVersion : package.version
     }
 
     /// Match Homebrew::API.merge_variations: exact current-tag override, or the
@@ -213,8 +215,15 @@ enum HomebrewUpdateChecker {
                            latestVersion: String, apiBundleVersion: String?) -> Bool {
         if !package.isCask { return PkgVersion(latestVersion) > PkgVersion(actualVersion) }
         let bundle = package.app.map { Version(versionNumber: $0.appVersion, buildNumber: $0.appBuildNumber) }
-        let actual = Version(versionNumber: actualVersion.stripBrewRevisionSuffix(), buildNumber: nil)
-        let latest = Version(versionNumber: latestVersion.stripBrewRevisionSuffix(), buildNumber: nil)
+        let local = CaskVersion(actualVersion), remote = CaskVersion(latestVersion)
+        let actual = local.base, latest = remote.base
+        if local.isPrerelease || remote.isPrerelease {
+            guard !actual.isEmpty, !latest.isEmpty else { return false }
+            if local != remote { return remote > local }
+            // The RC serial can equal CFBundleVersion. Never strip it as a build.
+            guard let next = apiBundleVersion, let build = package.app?.appBuildNumber else { return false }
+            return Version(versionNumber: next, buildNumber: nil) > Version(versionNumber: build, buildNumber: nil)
+        }
         // Compare equivalent display versions when a source appends the exact
         // installed build, e.g. 2.20.1.2627 versus bundle 2.20.1 (2627).
         let normalizedActual = bundle.map { actual.sanitize(with: $0) } ?? actual

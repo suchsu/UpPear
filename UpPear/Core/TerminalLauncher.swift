@@ -28,6 +28,68 @@ enum TerminalLauncher {
         let executable: URL
     }
 
+    static var installHomebrew: Plan {
+        let script = """
+        #!/bin/zsh -f
+        export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+        unset NONINTERACTIVE CI
+        if [[ -e /opt/homebrew/bin/brew || -e /usr/local/bin/brew ]]; then
+          echo '已发现 Homebrew，请回到 UpPear 重新检测。'
+          exit 1
+        fi
+        /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+        result=$?
+        echo '请回到 UpPear 查看检测结果。'
+        if [[ -t 0 ]]; then read -r '?按回车键结束。'; fi
+        exit "$result"
+        """
+        return Plan(script: script, title: "安装 Homebrew", packages: [], executable: URL(fileURLWithPath: "/bin/bash"))
+    }
+
+    /// The completion file contains only process status. Never capture stdin
+    /// or Terminal output. Report completion before the optional Return prompt.
+    static func tracked(_ plan: Plan, marker: URL) -> Plan {
+        let path = shellQuote(marker.path)
+        let header = """
+        #!/bin/zsh -f
+        readonly uppear_marker=\(path)
+        print -r -- "pid:$$" > "$uppear_marker"
+        trap 'print -r -- "exit:$?" > "$uppear_marker"' EXIT
+        """
+        var script = plan.script
+        if let start = script.range(of: "#!/bin/zsh -f", options: .anchored) {
+            script.replaceSubrange(start, with: header)
+        }
+        if let end = script.range(of: "if [[ -t 0 ]];", options: .backwards) {
+            script.insert(contentsOf: "trap - EXIT\nprint -r -- \"exit:$result\" > \"$uppear_marker\"\n", at: end.lowerBound)
+        }
+        return Plan(script: script, title: plan.title, packages: plan.packages, executable: plan.executable)
+    }
+
+    @MainActor
+    static func perform(_ plan: Plan) async throws -> Int32 {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("UpPear/terminal", isDirectory: true)
+        let marker = dir.appendingPathComponent(UUID().uuidString)
+        let script = try await open(tracked(plan, marker: marker))
+        defer {
+            try? FileManager.default.removeItem(at: marker)
+            try? FileManager.default.removeItem(at: script)
+        }
+        var started = false
+        for second in 0... {
+            try await Task.sleep(for: .seconds(1))
+            let value = (try? String(contentsOf: marker, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if value.hasPrefix("exit:"), let code = Int32(value.dropFirst(5)) { return code }
+            if value.hasPrefix("pid:"), let pid = Int32(value.dropFirst(4)), pid > 1 {
+                started = true
+                if kill(pid, 0) != 0 && errno == ESRCH { return 130 }
+            }
+            if !started && second >= 90 { throw CheckError.timedOut }
+        }
+        throw CancellationError()
+    }
+
     /// A single action cannot fall through to the argument-free bulk path.
     static func single(_ command: BrewCommandPlan) -> Plan? {
         let name = command.packageName
@@ -107,7 +169,12 @@ enum TerminalLauncher {
     @MainActor
     static func open(_ plan: Plan, terminal: URL? = terminalURL()) async throws -> URL {
         guard let terminal else { throw BulkUpgradeError.terminalMissing }
-        guard plan.executable == HomebrewUpdateChecker.executable else { throw BulkUpgradeError.brewMissing }
+        if plan.packages.isEmpty {
+            guard plan.executable == installHomebrew.executable,
+                  plan.title == installHomebrew.title else { throw BulkUpgradeError.noTargets }
+        } else if plan.executable != HomebrewUpdateChecker.executable {
+            throw BulkUpgradeError.brewMissing
+        }
         let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("UpPear/terminal", isDirectory: true)
         let scriptURL = try write(plan, in: directory)

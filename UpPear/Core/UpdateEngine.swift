@@ -25,7 +25,12 @@ public enum UpdateEngine {
             host == nil ? PopClipInventory(extensions: [], warnings: []) : PopClipExtensionScanner.scan()
         }.value
         let inventory = await Task.detached(priority: .utility) {
-            HomebrewUpdateChecker.loadInstalledPackages(apps: allApps, includeFormulae: options.includeFormulae)
+            let status = await HomebrewInstallation.detect()
+            guard case .installed(let brew) = status else {
+                return BrewInventory(packages: [], warnings: [status.message])
+            }
+            return HomebrewUpdateChecker.loadInstalledPackages(apps: allApps, includeFormulae: options.includeFormulae,
+                                                               brewExecutable: brew)
         }.value
         let activePackages = inventory.packages.filter { !HomebrewUpdateChecker.isRetiredCask($0.name, source: $0.source) }
         let microsoftIDs = Set(allApps.filter { MicrosoftAutoUpdateChecker.isCandidate($0, configuration: microsoftConfiguration) }.map(\.id))
@@ -254,8 +259,8 @@ public enum UpdateEngine {
         let updates = values.filter { $0.state == .updateAvailable }
         if !updates.isEmpty {
             return updates.sorted {
-                let first = Version(versionNumber: $0.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
-                let second = Version(versionNumber: $1.availableVersion?.stripBrewRevisionSuffix(), buildNumber: nil)
+                let first = CaskVersion($0.availableVersion ?? "")
+                let second = CaskVersion($1.availableVersion ?? "")
                 if first == second { return $0.source == .sparkle && $1.source != .sparkle }
                 return first > second
             }.first
