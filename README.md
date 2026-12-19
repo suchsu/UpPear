@@ -4,7 +4,7 @@
 
 UpPear 是一款免费的原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
 
-[下载稳定版 UpPear 2.0.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.0.0/UpPear-2.0.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
+[下载稳定版 UpPear 2.1.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
 
 支持 **macOS 14 或更高版本**。同一个安装包兼容 Apple Silicon 和 Intel Mac。
 
