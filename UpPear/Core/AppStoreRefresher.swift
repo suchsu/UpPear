@@ -28,10 +28,10 @@ enum AppStoreRefresher {
 
     static func openUpdatesAndRefresh() async -> Outcome {
         guard NSWorkspace.shared.open(updatesURL) else {
-            return Outcome(message: "无法打开 App Store 更新页面。", didPostGesture: false)
+            return Outcome(message: L10n.text("AppStoreRefresher.d9d4a4df", "无法打开 App Store 更新页面。"), didPostGesture: false)
         }
         guard let application = await waitForApplication() else {
-            return Outcome(message: "App Store 没有在预期时间内打开，请手动打开后点击「全部升级」重试。", didPostGesture: false)
+            return Outcome(message: L10n.text("AppStoreRefresher.5d1da624", "App Store 没有在预期时间内打开，请手动打开后点击「全部升级」重试。"), didPostGesture: false)
         }
         application.activate(options: [.activateAllWindows])
         // The update list is fetched after the tab appears; acting too early
@@ -40,17 +40,17 @@ enum AppStoreRefresher {
 
         guard isTrusted() else {
             _ = isTrusted(prompt: true)
-            return Outcome(message: "已打开 App Store 更新页面，但模拟下拉刷新需要「辅助功能」权限：请到系统设置 › 隐私与安全性 › 辅助功能中允许 UpPear，然后重试。",
+            return Outcome(message: L10n.text("AppStoreRefresher.4588146a", "已打开 App Store 更新页面，但模拟下拉刷新需要「辅助功能」权限：请到系统设置 › 隐私与安全性 › 辅助功能中允许 UpPear，然后重试。"),
                            didPostGesture: false)
         }
         guard let frame = windowFrame(for: application.processIdentifier) else {
-            return Outcome(message: "已打开 App Store 更新页面，但未找到可操作窗口。请在 App Store 窗口处于前台时重试。",
+            return Outcome(message: L10n.text("AppStoreRefresher.ae883c14", "已打开 App Store 更新页面，但未找到可操作窗口。请在 App Store 窗口处于前台时重试。"),
                            didPostGesture: false)
         }
         application.activate(options: [.activateAllWindows])
         try? await Task.sleep(for: .milliseconds(400))
         await postPullToRefresh(in: frame)
-        return Outcome(message: "已打开 App Store 更新页面并执行下拉刷新。稍后回到 UpPear 检查更新即可看到商店侧的结果。",
+        return Outcome(message: L10n.text("AppStoreRefresher.88424b3e", "已打开 App Store 更新页面并执行下拉刷新。稍后回到 UpPear 检查更新即可看到商店侧的结果。"),
                        didPostGesture: true)
     }
 

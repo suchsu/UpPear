@@ -6,12 +6,12 @@ enum CaskAdoption {
 
         var explanation: String {
             switch self {
-            case .ready: "将在终端中执行 Adopt，由 Homebrew 校验内容是否一致。完成后请重新检查更新。"
-            case .missingBrew: "未安装 Homebrew，仍可参考目录版本。"
-            case .wrongLocation: "应用不在此 Cask 的预期安装位置，无法接管。"
-            case .mismatch: "版本或构建号不一致。请先通过原渠道更新，待版本一致后再接管。"
-            case .existing: "已存在 Homebrew 安装记录，请重新检查更新以核实归属。"
-            case .stale: "应用或来源已变化，请重新检查更新。"
+            case .ready: L10n.text("CaskAdoption.c41f28d6", "将在终端中执行 Adopt，由 Homebrew 校验内容是否一致。完成后请重新检查更新。")
+            case .missingBrew: L10n.text("CaskAdoption.18dbb2d8", "未安装 Homebrew，仍可参考目录版本。")
+            case .wrongLocation: L10n.text("CaskAdoption.b0adf6c2", "应用不在此 Cask 的预期安装位置，无法接管。")
+            case .mismatch: L10n.text("CaskAdoption.cb656a7e", "版本或构建号不一致。请先通过原渠道更新，待版本一致后再接管。")
+            case .existing: L10n.text("CaskAdoption.67805aa5", "已存在 Homebrew 安装记录，请重新检查更新以核实归属。")
+            case .stale: L10n.text("CaskAdoption.2594f8d9", "应用或来源已变化，请重新检查更新。")
             }
         }
     }

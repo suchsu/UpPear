@@ -12,8 +12,8 @@ public struct AppLocationEntry: Codable, Identifiable, Sendable, Hashable {
 
         public var title: String {
             switch self {
-            case .directory: "应用目录"
-            case .bundle: "单个应用"
+            case .directory: L10n.text("AppLocation.a5a8a403", "应用目录")
+            case .bundle: L10n.text("AppLocation.0cd759e2", "单个应用")
             }
         }
     }
@@ -68,8 +68,8 @@ public enum AppLocationPolicy {
 
     public static func warnings(for entries: [AppLocationEntry]) -> [String] {
         entries.filter { $0.isEnabled }.compactMap { entry in
-            if !entry.exists { return "无法读取自定义位置：\(entry.path)（路径不存在）" }
-            if !entry.isValid { return "无法读取自定义位置：\(entry.path)（不是 .app 应用包）" }
+            if !entry.exists { return L10n.text("AppLocation.9ba7dc3b", "无法读取自定义位置：%1$@（路径不存在）", entry.path) }
+            if !entry.isValid { return L10n.text("AppLocation.2ef2be01", "无法读取自定义位置：%1$@（不是 .app 应用包）", entry.path) }
             return nil
         }
     }

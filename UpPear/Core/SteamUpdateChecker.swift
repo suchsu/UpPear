@@ -88,7 +88,7 @@ enum SteamUpdateChecker {
             for index in indices {
                 results[index].state = .failed
                 results[index].availableVersion = nil; results[index].availableBuild = nil
-                results[index].detail = "无法连接 Steam 版本服务：\(error.localizedDescription)"
+                results[index].detail = L10n.text("SteamUpdateChecker.cda3f51f", "无法连接 Steam 版本服务：%1$@", error.localizedDescription)
                 results[index].steam?.checkedAt = Date()
                 await progress(results[index].name)
             }
@@ -103,14 +103,14 @@ enum SteamUpdateChecker {
         record.steam?.checkedAt = checkedAt
         guard let info = record.steam, let id = info.appID, info.installationConfirmed,
               info.ambiguousInstallation != true else { return record }
-        guard let product = products[id] else { record.detail = "Steam 暂未提供此游戏的版本信息。"; return record }
+        guard let product = products[id] else { record.detail = L10n.text("SteamUpdateChecker.b17c02d7", "Steam 暂未提供此游戏的版本信息。"); return record }
         let branchName = info.branch ?? "public"
         guard let branch = product.branches[branchName], !branch.passwordRequired,
               !(product.publicOnly && branchName != "public") else {
-            record.detail = "Steam 未公开当前分支 \(branchName) 的版本信息。"; return record
+            record.detail = L10n.text("SteamUpdateChecker.5988f109", "Steam 未公开当前分支 %1$@ 的版本信息。", branchName); return record
         }
         if let mounted = info.mountedBranch, mounted != branchName {
-            record.detail = "Steam 尚未完成分支切换。"; return record
+            record.detail = L10n.text("SteamUpdateChecker.e18031a9", "Steam 尚未完成分支切换。"); return record
         }
         // StateFlags describes local work only. It never proves the remote
         // version is current. An incomplete installation cannot establish
@@ -124,7 +124,7 @@ enum SteamUpdateChecker {
             if info.buildID == branch.buildID && !incomplete {
                 record.state = .current; record.detail = ""
             } else {
-                record.detail = "缺少本地文件清单，暂不能确认 Mac 版本。"
+                record.detail = L10n.text("SteamUpdateChecker.98d9a61b", "缺少本地文件清单，暂不能确认 Mac 版本。")
             }
             return record
         }
@@ -151,10 +151,10 @@ enum SteamUpdateChecker {
         if changed {
             record.state = .updateAvailable; record.detail = ""
         } else if incomplete {
-            record.detail = "Steam 安装正在变更或需要修复，请完成后重新检查。"
+            record.detail = L10n.text("SteamUpdateChecker.ab089b47", "Steam 安装正在变更或需要修复，请完成后重新检查。")
         } else if compared > 0 && !unknown {
             record.state = .current; record.detail = ""
-        } else { record.detail = "当前分支的部分 Mac 文件清单暂不可用。" }
+        } else { record.detail = L10n.text("SteamUpdateChecker.322d71b2", "当前分支的部分 Mac 文件清单暂不可用。") }
         return record
     }
 }

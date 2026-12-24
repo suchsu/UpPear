@@ -82,7 +82,7 @@ public enum MicrosoftAutoUpdateChecker {
             return result
         }
         guard let updater else {
-            return candidates.map { record($0, .unsupported, "未找到 Microsoft AutoUpdate，请通过微软官方入口安装或在应用内检查。") }
+            return candidates.map { record($0, .unsupported, L10n.text("MicrosoftAutoUpdateChecker.b286bfbb", "未找到 Microsoft AutoUpdate，请通过微软官方入口安装或在应用内检查。")) }
         }
         let execute: @Sendable ([String]) async throws -> CommandResult = run ?? { arguments in
             try await CommandRunner.run(executable: updater.path.appendingPathComponent("Contents/MacOS/msupdate"),
@@ -105,7 +105,7 @@ public enum MicrosoftAutoUpdateChecker {
                 guard let registration = config.registrations.first(where: {
                     $0.path.resolvingSymlinksInPath().standardizedFileURL == path
                 }) else {
-                    return record(app, .unsupported, "此安装未登记在 Microsoft AutoUpdate 中，请打开官方更新器确认。", channel: config.channel)
+                    return record(app, .unsupported, L10n.text("MicrosoftAutoUpdateChecker.ce0820da", "此安装未登记在 Microsoft AutoUpdate 中，请打开官方更新器确认。"), channel: config.channel)
                 }
                 let matching = updates.filter {
                     $0.applicationID.caseInsensitiveCompare(registration.applicationID) == .orderedSame &&
@@ -115,16 +115,16 @@ public enum MicrosoftAutoUpdateChecker {
                     Version(versionNumber: $0.version, buildNumber: nil) < Version(versionNumber: $1.version, buildNumber: nil)
                 }) {
                     return record(app, .updateAvailable,
-                        "Microsoft AutoUpdate 已确认有更新。打开官方更新器查看说明并安装；更新频道沿用当前设置。",
+                        L10n.text("MicrosoftAutoUpdateChecker.bc1db59c", "Microsoft AutoUpdate 已确认有更新。打开官方更新器查看说明并安装；更新频道沿用当前设置。"),
                         id: registration.applicationID, version: update.version, channel: config.channel)
                 }
-                return record(app, .current, "Microsoft AutoUpdate 本次未报告此安装的可用更新。",
+                return record(app, .current, L10n.text("MicrosoftAutoUpdateChecker.6f2be18c", "Microsoft AutoUpdate 本次未报告此安装的可用更新。"),
                     id: registration.applicationID, channel: config.channel)
             }
         } catch {
-            let message = Task.isCancelled ? "检查已取消。" : error.localizedDescription
+            let message = Task.isCancelled ? L10n.text("MicrosoftAutoUpdateChecker.6f8eece3", "检查已取消。") : error.localizedDescription
             return candidates.map { record($0, .failed,
-                "Microsoft AutoUpdate 检查未完成：\(message) 可打开官方更新器重试。") }
+                L10n.text("MicrosoftAutoUpdateChecker.34984324", "Microsoft AutoUpdate 检查未完成：%1$@ 可打开官方更新器重试。", message)) }
         }
     }
 

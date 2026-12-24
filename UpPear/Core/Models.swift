@@ -7,18 +7,18 @@ public enum UpdateSource: String, Codable, CaseIterable, Sendable {
     public var title: String {
         switch self {
         case .appStore: "App Store"
-        case .caskReference: "手动安装"
+        case .caskReference: L10n.text("Models.b7b8d702", "手动安装")
         case .homebrewCask: "Homebrew Cask"
         case .homebrewFormula: "Homebrew Formula"
         case .sparkle: "Sparkle"
         case .microsoftAutoUpdate: "Microsoft AutoUpdate"
-        case .popClip: "PopClip 扩展"
+        case .popClip: L10n.text("Models.828c6ec4", "PopClip 扩展")
         case .github: "GitHub Releases"
-        case .electron: "Electron 更新源"
+        case .electron: L10n.text("Models.6faa391b", "Electron 更新源")
         case .steam: "Steam"
-        case .vendor: "厂商官网"
-        case .custom: "自定义来源"
-        case .unsupported: "其他应用"
+        case .vendor: L10n.text("Models.997f188a", "厂商官网")
+        case .custom: L10n.text("Models.df0a8712", "自定义来源")
+        case .unsupported: L10n.text("Models.097af6d5", "其他应用")
         }
     }
 }
@@ -27,15 +27,15 @@ public enum CheckState: String, Codable, Sendable {
     case updateAvailable, current, failed, unsupported, skipped, versionSkipped, incompatible, unverified, managed
     public var title: String {
         switch self {
-        case .updateAvailable: "有更新"
-        case .current: "未发现更新"
-        case .failed: "检查失败"
-        case .unsupported: "无法自动检查"
-        case .skipped: "已忽略"
-        case .versionSkipped: "已跳过"
-        case .incompatible: "不兼容"
-        case .unverified: "版本待确认"
-        case .managed: "由来源管理"
+        case .updateAvailable: L10n.text("Models.8cb47e4a", "有更新")
+        case .current: L10n.text("Models.2e324e42", "未发现更新")
+        case .failed: L10n.text("Models.4f6f0625", "检查失败")
+        case .unsupported: L10n.text("Models.f14278cc", "无法自动检查")
+        case .skipped: L10n.text("Models.c9bb70bc", "已忽略")
+        case .versionSkipped: L10n.text("Models.71e95b28", "已跳过")
+        case .incompatible: L10n.text("Models.4ae9eb28", "不兼容")
+        case .unverified: L10n.text("Models.c4384d9d", "版本待确认")
+        case .managed: L10n.text("Models.7e6fbfb9", "由来源管理")
         }
     }
 }
@@ -111,6 +111,8 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     // Added for UpPear 1.3. Optional so older snapshots stay readable.
     public var custom: CustomSourceInfo?
     public var managedComponents: [AppInfo]?
+    var caskRecord: CaskRecord?
+    var receiptHidden: Bool?
     var caskReference: CaskReference?
     // A shared cask may also install an app whose effective source is Sparkle.
     // Preserve that conflict across merging and snapshot reloads.
@@ -119,16 +121,16 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
     var channelCandidates: [UpdateRecord]?
     public var statusTitle: String {
         if source == .appStore, [.failed, .unverified].contains(state), let issue = appStoreQuery?.issue { return issue.title }
-        if state == .managed { return "由 \(source.title) 管理" }
-        if state == .current, source == .steam { return "Mac 未发现更新" }
-        if state == .unverified, source == .steam, steam?.installationConfirmed == false { return "未确认安装" }
+        if state == .managed { return L10n.text("Models.88d4d5f9", "由 %1$@ 管理", source.title) }
+        if state == .current, source == .steam { return L10n.text("Models.6b60dc7f", "Mac 未发现更新") }
+        if state == .unverified, source == .steam, steam?.installationConfirmed == false { return L10n.text("Models.dd5b6aeb", "未确认安装") }
         if source == .appStore, app?.wrapped == true {
-            if state == .incompatible, appStoreMac?.status == .unavailable { return "Mac 不可安装" }
-            if state == .unverified { return "版本信息不足" }
+            if state == .incompatible, appStoreMac?.status == .unavailable { return L10n.text("Models.2a0b23b9", "Mac 不可安装") }
+            if state == .unverified { return L10n.text("Models.1e7a474b", "版本信息不足") }
         }
-        if source == .appStore, state == .failed { return "查询失败" }
-        if source == .custom, state == .unverified, custom?.probeKind == CustomProbeKind.none { return "仅提供更新入口" }
-        if source == .custom, state == .failed { return "规则检查失败" }
+        if source == .appStore, state == .failed { return L10n.text("Models.bf4cedf7", "查询失败") }
+        if source == .custom, state == .unverified, custom?.probeKind == CustomProbeKind.none { return L10n.text("Models.cadd9278", "仅提供更新入口") }
+        if source == .custom, state == .failed { return L10n.text("Models.fcb4bf8f", "规则检查失败") }
         return state.title
     }
     public var targetKind: UpdateTargetKind {
@@ -145,7 +147,7 @@ public struct UpdateRecord: Identifiable, Codable, Sendable {
                 isPinned: Bool = false, homepage: URL? = nil) {
         self.app = app
         self.id = id ?? app?.id ?? "\(source.rawValue):\(packageName ?? name ?? "unknown")"
-        self.name = name ?? app?.appName ?? packageName ?? "未知应用"
+        self.name = name ?? app?.appName ?? packageName ?? L10n.text("Models.544fb68d", "未知应用")
         self.installedVersion = installedVersion ?? app?.appVersion ?? ""
         self.installedBuild = app?.appBuildNumber
         self.source = source
@@ -179,6 +181,23 @@ extension UpdateRecord {
 
     var channelIdentity: String {
         [id, app?.bundleIdentifier ?? "", app?.teamIdentifier ?? ""].map { "\($0.utf8.count):\($0)" }.joined()
+    }
+
+    // SwiftUI can retain a moved lazy row (including its Menu and action)
+    // when only the installation identity survives a change of section.
+    // Keep the durable id for preferences, and use a presentation id for rows.
+    struct RowID: Hashable {
+        let installation: String
+        let channel: String
+        let version: String?
+        let build: String?
+        let state: CheckState
+        let informationOnly: Bool
+    }
+
+    var rowID: RowID {
+        RowID(installation: channelIdentity, channel: channelID, version: availableVersion,
+              build: availableBuild, state: state, informationOnly: sparkleInformationOnly == true)
     }
 
     var channelID: String {
@@ -218,9 +237,10 @@ extension UpdateRecord {
             result = candidate
         } else {
             result = UpdateRecord(app: app, source: .unsupported, state: .unverified,
-                                  detail: "所选渠道已不可用，请重新选择或恢复自动选择。")
+                                  detail: L10n.text("Models.9ee75ea6", "所选渠道已不可用，请重新选择或恢复自动选择。"))
         }
         result.channelCandidates = candidates
+        result.caskRecord = caskRecord ?? candidates.compactMap(\.caskRecord).first
         result.managedComponents = managedComponents
         let excluded = candidates.compactMap { candidate -> String? in
             guard candidate.source == .homebrewCask, candidate.channelID != result.channelID else { return nil }
@@ -258,15 +278,29 @@ public struct ScanSnapshot: Codable, Sendable {
     // 8: recognize the international QwenWork desktop app.
     // 9: resolve embedded components and reference-only Cask matches.
     // 10: retain update candidates for channel selection and Cask exclusions.
-    public static let currentSchemaVersion = 11
+    // 12: independent Cask inventory and localized diagnostics.
+    // 15: re-scan standalone WeChat using the complete release and build.
+    public static let currentSchemaVersion = 15
     public let schemaVersion: Int?
     public let completedAt: Date
     public var records: [UpdateRecord]
     public var warnings: [String]
+    var catalogWarnings: [String]?
+    var language: String?
+
+    mutating func replaceCatalogWarnings(_ values: [String]) {
+        // Catalog diagnostics are appended as the final group by the engine.
+        if let previous = catalogWarnings, warnings.suffix(previous.count).elementsEqual(previous) {
+            warnings.removeLast(previous.count)
+        }
+        catalogWarnings = values
+        warnings += values
+    }
     public var updateCount: Int { records.filter { $0.state == .updateAvailable }.count }
     public var failureCount: Int { records.filter { $0.state == .failed }.count }
     public init(completedAt: Date = Date(), records: [UpdateRecord], warnings: [String] = []) {
         self.schemaVersion = Self.currentSchemaVersion
+        self.language = L10n.language
         self.completedAt = completedAt
         self.records = records
         self.warnings = warnings

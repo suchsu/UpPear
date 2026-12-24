@@ -29,15 +29,15 @@ struct GitHubSourceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("指定 GitHub 更新来源").font(.title2.bold())
+            Text(L10n.text("GitHubSourceSheet.47853d36", "指定 GitHub 更新来源")).font(.title2.bold())
             Text(record.name + " · " + record.installedVersion).foregroundStyle(.secondary)
             ScrollView {
                 Form {
-                    Section("仓库") {
-                        TextField("GitHub 链接或 owner/repo", text: $repository)
+                    Section(L10n.text("GitHubSourceSheet.89b2ecbe", "仓库")) {
+                        TextField(L10n.text("GitHubSourceSheet.6ce29b51", "GitHub 链接或 owner/repo"), text: $repository)
                             .accessibilityIdentifier("github-repository")
                         if !savedChoices.isEmpty {
-                            Menu("已保存的来源") {
+                            Menu(L10n.text("GitHubSourceSheet.dced81af", "已保存的来源")) {
                                 ForEach(savedChoices) { binding in
                                     Button(binding.repository.slug + " · " + (binding.branch.isEmpty ? binding.stream.title : binding.branch)) {
                                         adopt(binding)
@@ -46,7 +46,7 @@ struct GitHubSourceSheet: View {
                             }
                         }
                         if !candidates.isEmpty {
-                            Menu("从应用内项目链接选择") {
+                            Menu(L10n.text("GitHubSourceSheet.6bccadbd", "从应用内项目链接选择")) {
                                 ForEach(candidates) { candidate in
                                     Button(candidate.repository.slug) {
                                         repository = candidate.repository.slug
@@ -56,36 +56,36 @@ struct GitHubSourceSheet: View {
                             }
                         }
                     }
-                    Section("发行版") {
-                        Picker("发布流", selection: $stream) {
+                    Section(L10n.text("GitHubSourceSheet.e0e704b3", "发行版")) {
+                        Picker(L10n.text("GitHubSourceSheet.fe946c8a", "发布流"), selection: $stream) {
                             ForEach(GitHubReleaseStream.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         if !assetChoices.isEmpty {
-                            Picker("安装包", selection: $assetPattern) {
-                                Text("自动选择").tag("")
+                            Picker(L10n.text("GitHubSourceSheet.4ef515ab", "安装包"), selection: $assetPattern) {
+                                Text(L10n.text("GitHubSourceSheet.db9773fa", "自动选择")).tag("")
                                 if !assetPattern.isEmpty, !assetChoices.contains(assetPattern) {
                                     Text(assetPattern).tag(assetPattern)
                                 }
                                 ForEach(assetChoices, id: \.self) { Text($0).tag($0) }
                             }
                         }
-                        DisclosureGroup("高级选项", isExpanded: $showAdvanced) {
-                            TextField("分支", text: $branch, prompt: Text("任意分支"))
-                            TextField("固定标签", text: $pinnedTag, prompt: Text("跟随新版"))
-                            TextField("标签前缀", text: $tagPrefix, prompt: Text("例如 desktop-v"))
-                            TextField("安装包规则", text: $assetPattern, prompt: Text("例如 *mac*arm64*.dmg"))
-                            TextField("已安装的发行版本", text: $baseline, prompt: Text(record.installedVersion))
+                        DisclosureGroup(L10n.text("GitHubSourceSheet.91a61fdd", "高级选项"), isExpanded: $showAdvanced) {
+                            TextField(L10n.text("GitHubSourceSheet.a251448a", "分支"), text: $branch, prompt: Text(L10n.text("GitHubSourceSheet.bc3355be", "任意分支")))
+                            TextField(L10n.text("GitHubSourceSheet.85c1f1ee", "固定标签"), text: $pinnedTag, prompt: Text(L10n.text("GitHubSourceSheet.832e0e3a", "跟随新版")))
+                            TextField(L10n.text("GitHubSourceSheet.4331e043", "标签前缀"), text: $tagPrefix, prompt: Text(L10n.text("GitHubSourceSheet.0bc793c3", "例如 desktop-v")))
+                            TextField(L10n.text("GitHubSourceSheet.6a4d57d3", "安装包规则"), text: $assetPattern, prompt: Text(L10n.text("GitHubSourceSheet.dac5416f", "例如 *mac*arm64*.dmg")))
+                            TextField(L10n.text("GitHubSourceSheet.95674fa7", "已安装的发行版本"), text: $baseline, prompt: Text(record.installedVersion))
                         }
                     }
                     if let preview {
-                        Section("检查预览") {
-                            LabeledContent("版本", value: "\(record.installedVersion) → \(preview.availableVersion ?? "待确认")")
-                            LabeledContent("状态", value: preview.state.title)
+                        Section(L10n.text("GitHubSourceSheet.0ae4ad56", "检查预览")) {
+                            LabeledContent(L10n.text("GitHubSourceSheet.5f76b2bf", "版本"), value: "\(record.installedVersion) → \(preview.availableVersion ?? L10n.text("GitHubSourceSheet.a8b0bd9c", "待确认"))")
+                            LabeledContent(L10n.text("GitHubSourceSheet.6320b4a8", "状态"), value: preview.state.title)
                             if let info = preview.github {
-                                LabeledContent("仓库", value: info.binding.repository.slug)
-                                LabeledContent("分支 / 发布流", value: (info.binding.branch.isEmpty ? "未限定分支" : info.binding.branch) + " · " + info.binding.stream.title)
-                                LabeledContent("tag", value: info.releaseTag ?? "未匹配")
-                                LabeledContent("产物", value: info.assetName ?? "未确认，请指定规则")
+                                LabeledContent(L10n.text("GitHubSourceSheet.89b2ecbe", "仓库"), value: info.binding.repository.slug)
+                                LabeledContent(L10n.text("GitHubSourceSheet.7645dd9f", "分支 / 发布流"), value: (info.binding.branch.isEmpty ? L10n.text("GitHubSourceSheet.37d7daab", "未限定分支") : info.binding.branch) + " · " + info.binding.stream.title)
+                                LabeledContent("tag", value: info.releaseTag ?? L10n.text("GitHubSourceSheet.1c6022b7", "未匹配"))
+                                LabeledContent(L10n.text("GitHubSourceSheet.faa3e87e", "产物"), value: info.assetName ?? L10n.text("GitHubSourceSheet.ef68a268", "未确认，请指定规则"))
                             }
                             if [.failed, .unverified, .incompatible].contains(preview.state) {
                                 Text(preview.detail).font(.callout).foregroundStyle(.orange).textSelection(.enabled)
@@ -97,15 +97,15 @@ struct GitHubSourceSheet: View {
             if let error { Text(error).foregroundStyle(.orange).font(.callout) }
             HStack {
                 if let app = record.app, model.githubBinding(for: app) != nil {
-                    Button("解除手动绑定") { model.removeGitHubBinding(for: app); dismiss() }
+                    Button(L10n.text("GitHubSourceSheet.4259c99a", "解除手动绑定")) { model.removeGitHubBinding(for: app); dismiss() }
                         .disabled(!model.canSelectChannel(record))
                 }
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button(checking ? "正在检查…" : "检查并预览") { checkPreview() }
+                Button(L10n.text("GitHubSourceSheet.2cd0f3be", "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(checking ? L10n.text("GitHubSourceSheet.6b72c3d6", "正在检查…") : L10n.text("GitHubSourceSheet.64a7bd6c", "检查并预览")) { checkPreview() }
                     .disabled(checking || repository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .accessibilityIdentifier("github-preview")
-                Button("保存来源") {
+                Button(L10n.text("GitHubSourceSheet.9c63dfbc", "保存来源")) {
                     guard let binding = previewBinding else { return }
                     model.saveGitHubBinding(binding); dismiss()
                 }.buttonStyle(.borderedProminent).disabled(previewBinding == nil || checking || !model.canSelectChannel(record))
@@ -147,7 +147,7 @@ struct GitHubSourceSheet: View {
         do {
             let app = SourceDiscovery.identify(original)
             let repo = try GitHubRepository(repository)
-            var binding = GitHubSourceBinding(app: app, repository: repo, evidence: "用户在来源预览中手动指定")
+            var binding = GitHubSourceBinding(app: app, repository: repo, evidence: L10n.text("GitHubSourceSheet.32938b6e", "用户在来源预览中手动指定"))
             if let prior = selectedPriorBinding ?? model.githubBinding(for: app) ?? record.github?.binding, prior.repository == repo {
                 binding.id = prior.id; binding.repositoryID = prior.repositoryID
                 binding.requiredManifestAsset = prior.requiredManifestAsset

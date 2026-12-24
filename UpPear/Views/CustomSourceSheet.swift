@@ -42,25 +42,25 @@ struct CustomSourceSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(record == nil ? "新建自定义来源" : "自定义来源：\(record?.name ?? "")")
+            Text(record == nil ? L10n.text("CustomSourceSheet.60550029", "新建自定义来源") : L10n.text("CustomSourceSheet.dd81dc4c", "自定义来源：%1$@", record?.name ?? ""))
                 .font(.title2.bold())
             ScrollView {
                 Form {
-                    Section("规则") {
-                        TextField("名称", text: $draft.name, prompt: Text("例如 官网下载页"))
-                        Toggle("启用", isOn: $draft.isEnabled)
+                    Section(L10n.text("CustomSourceSheet.1123245d", "规则")) {
+                        TextField(L10n.text("CustomSourceSheet.d44e9b3d", "名称"), text: $draft.name, prompt: Text(L10n.text("CustomSourceSheet.93e0db36", "例如 官网下载页")))
+                        Toggle(L10n.text("CustomSourceSheet.f4f0ead1", "启用"), isOn: $draft.isEnabled)
                     }
-                    Section("匹配应用") {
-                        Text("至少填写一项，多项须同时满足；普通文字按包含匹配，* 和 ? 按完整内容匹配。")
+                    Section(L10n.text("CustomSourceSheet.903889eb", "匹配应用")) {
+                        Text(L10n.text("CustomSourceSheet.4427e59e", "至少填写一项，多项须同时满足；普通文字按包含匹配，* 和 ? 按完整内容匹配。"))
                             .font(.caption).foregroundStyle(.secondary)
-                        TextField("应用标识符", text: $draft.bundleIdentifierPattern, prompt: Text("com.example.app 或 com.example.*"))
-                            .help("不含通配符时按包含匹配；含通配符时匹配完整内容。")
-                        TextField("应用名称", text: $draft.appNamePattern, prompt: Text("显示名称的一部分"))
-                        TextField("签名团队标识", text: $draft.teamIdentifier, prompt: Text("可选，适合区分同名的不同发行版"))
+                        TextField(L10n.text("CustomSourceSheet.11c2f6bf", "应用标识符"), text: $draft.bundleIdentifierPattern, prompt: Text(L10n.text("CustomSourceSheet.8f6528c5", "com.example.app 或 com.example.*")))
+                            .help(L10n.text("CustomSourceSheet.39fc7f7f", "不含通配符时按包含匹配；含通配符时匹配完整内容。"))
+                        TextField(L10n.text("CustomSourceSheet.e4569e38", "应用名称"), text: $draft.appNamePattern, prompt: Text(L10n.text("CustomSourceSheet.b489623a", "显示名称的一部分")))
+                        TextField(L10n.text("CustomSourceSheet.cf913841", "签名团队标识"), text: $draft.teamIdentifier, prompt: Text(L10n.text("CustomSourceSheet.572065be", "可选，适合区分同名的不同发行版")))
                         HStack {
-                            TextField("安装路径", text: $draft.installationPath, prompt: Text("/Applications/某个.app"))
+                            TextField(L10n.text("CustomSourceSheet.f42dc9ac", "安装路径"), text: $draft.installationPath, prompt: Text(L10n.text("CustomSourceSheet.2ec32329", "/Applications/某个.app")))
                             if let app = record?.app {
-                                Button("使用当前应用") {
+                                Button(L10n.text("CustomSourceSheet.714d243c", "使用当前应用")) {
                                     draft.installationPath = app.path.path
                                     if draft.bundleIdentifierPattern.isEmpty { draft.bundleIdentifierPattern = app.bundleIdentifier }
                                     if draft.name.isEmpty { draft.name = app.appName }
@@ -69,43 +69,43 @@ struct CustomSourceSheet: View {
                             }
                         }
                     }
-                    Section("检查版本") {
-                        Picker("方式", selection: $draft.probe.kind) {
+                    Section(L10n.text("CustomSourceSheet.9ce0c490", "检查版本")) {
+                        Picker(L10n.text("CustomSourceSheet.91697a02", "方式"), selection: $draft.probe.kind) {
                             ForEach(CustomProbeKind.allCases, id: \.self) { Text($0.title).tag($0) }
                         }
                         Text(draft.probe.kind.guidance).font(.caption).foregroundStyle(.secondary)
                         if draft.probe.kind.needsURL {
-                            TextField("地址", text: $draft.probe.url, prompt: Text("https://官方站点/更新说明或接口"))
+                            TextField(L10n.text("CustomSourceSheet.37aac5b4", "地址"), text: $draft.probe.url, prompt: Text(L10n.text("CustomSourceSheet.0e84ba84", "https://官方站点/更新说明或接口")))
                         }
                         if draft.probe.kind.needsPattern {
-                            TextField("正则表达式", text: $draft.probe.pattern,
-                                      prompt: Text(#"例如 QuickLook[^\d]*(?:v|V)?([0-9]+(?:\.[0-9]+)+)"#))
-                            Text("留空时匹配首个版本号；填写正则时使用第一个捕获组。")
+                            TextField(L10n.text("CustomSourceSheet.af33e628", "正则表达式"), text: $draft.probe.pattern,
+                                      prompt: Text(L10n.text("CustomSourceSheet.1dd27907", "例如 %1$@", #"QuickLook[^\d]*(?:v|V)?([0-9]+(?:\.[0-9]+)+)"#)))
+                            Text(L10n.text("CustomSourceSheet.b8ee4cd0", "留空时匹配首个版本号；填写正则时使用第一个捕获组。"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         if draft.probe.kind.needsKeyPath {
-                            TextField("JSON 路径", text: $draft.probe.keyPath, prompt: Text("latest.version 或 data.0.version"))
+                            TextField(L10n.text("CustomSourceSheet.820fd760", "JSON 路径"), text: $draft.probe.keyPath, prompt: Text(L10n.text("CustomSourceSheet.3bcb2cd5", "latest.version 或 data.0.version")))
                         }
                         if draft.probe.kind.needsURL {
-                            TextField("User-Agent（可选）", text: $draft.probe.userAgent, prompt: Text("仅在该站点拒绝默认 UA 时填写"))
+                            TextField(L10n.text("CustomSourceSheet.5c41924d", "User-Agent（可选）"), text: $draft.probe.userAgent, prompt: Text(L10n.text("CustomSourceSheet.723c1e8e", "仅在该站点拒绝默认 UA 时填写")))
                         }
                     }
-                    Section("更新入口") {
-                        TextField("官方更新/下载页面", text: $draft.entryURL, prompt: Text("https://…"))
-                        Text("留空时打开应用；UpPear 不会自动安装自定义来源的更新。")
+                    Section(L10n.text("CustomSourceSheet.b60ad472", "更新入口")) {
+                        TextField(L10n.text("CustomSourceSheet.37efd773", "官方更新/下载页面"), text: $draft.entryURL, prompt: Text("https://…"))
+                        Text(L10n.text("CustomSourceSheet.100e7f0b", "留空时打开应用；UpPear 不会自动安装自定义来源的更新。"))
                             .font(.caption).foregroundStyle(.secondary)
-                        TextField("备注", text: $draft.notes, prompt: Text("可选，例如：官网只提供整包下载"), axis: .vertical)
+                        TextField(L10n.text("CustomSourceSheet.daede988", "备注"), text: $draft.notes, prompt: Text(L10n.text("CustomSourceSheet.23f66090", "可选，例如：官网只提供整包下载")), axis: .vertical)
                             .lineLimit(1...3)
                     }
                     if let testResult {
-                        Section("测试结果") {
-                            LabeledContent("应用", value: testResult.name)
-                            LabeledContent("本地版本", value: testResult.installedVersion.isEmpty ? "未知" : testResult.installedVersion)
-                            LabeledContent("来源版本", value: testResult.availableVersion ?? "未获得")
+                        Section(L10n.text("CustomSourceSheet.b91effb8", "测试结果")) {
+                            LabeledContent(L10n.text("CustomSourceSheet.63c73c47", "应用"), value: testResult.name)
+                            LabeledContent(L10n.text("CustomSourceSheet.5b854b2f", "本地版本"), value: testResult.installedVersion.isEmpty ? L10n.text("CustomSourceSheet.4d8c1c5b", "未知") : testResult.installedVersion)
+                            LabeledContent(L10n.text("CustomSourceSheet.77f52d74", "来源版本"), value: testResult.availableVersion ?? L10n.text("CustomSourceSheet.e56277b5", "未获得"))
                             if let matched = testResult.custom?.matchedText {
-                                LabeledContent("命中的文本", value: matched)
+                                LabeledContent(L10n.text("CustomSourceSheet.e5e6371d", "命中的文本"), value: matched)
                             }
-                            LabeledContent("结论", value: testResult.statusTitle)
+                            LabeledContent(L10n.text("CustomSourceSheet.14163a5d", "结论"), value: testResult.statusTitle)
                             if !testResult.detail.isEmpty {
                                 Text(testResult.detail).font(.callout)
                                     .foregroundStyle(testResult.state == .updateAvailable ? .green : .secondary)
@@ -118,16 +118,16 @@ struct CustomSourceSheet: View {
             if let error { Text(error).font(.callout).foregroundStyle(.orange).textSelection(.enabled) }
             HStack {
                 if record?.app != nil, let existing = model.customRules.first(where: { $0.id == draft.id }) {
-                    Button("解除并删除这条规则") {
+                    Button(L10n.text("CustomSourceSheet.e1c8c7cf", "解除并删除这条规则")) {
                         model.removeCustomRule(existing); dismiss()
                     }.disabled(!model.canEditRule(existing))
                 }
                 Spacer()
-                Button(testing ? "正在测试…" : "测试") { runTest() }
+                Button(testing ? L10n.text("CustomSourceSheet.3d7fedc0", "正在测试…") : L10n.text("CustomSourceSheet.6aa8f49c", "测试")) { runTest() }
                     .disabled(testing || testApp == nil)
-                    .help(testApp == nil ? "当前没有能匹配此规则的应用可供测试" : "用本机匹配到的应用执行一次检查")
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("保存") { save() }.buttonStyle(.borderedProminent)
+                    .help(testApp == nil ? L10n.text("CustomSourceSheet.5632a0e4", "当前没有能匹配此规则的应用可供测试") : L10n.text("CustomSourceSheet.fb756e71", "用本机匹配到的应用执行一次检查"))
+                Button(L10n.text("CustomSourceSheet.2cd0f3be", "取消")) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("CustomSourceSheet.a3030bf8", "保存")) { save() }.buttonStyle(.borderedProminent)
                     .disabled(testing || !model.canEditRule(draft))
                     .accessibilityIdentifier("custom-source-save")
             }
@@ -142,7 +142,7 @@ struct CustomSourceSheet: View {
         do {
             try CustomSourceCatalog.validate(draft)
             if draft.name.trimmingCharacters(in: .whitespaces).isEmpty {
-                draft.name = draft.bundleIdentifierPattern.isEmpty ? (draft.appNamePattern.isEmpty ? "自定义来源" : draft.appNamePattern) : draft.bundleIdentifierPattern
+                draft.name = draft.bundleIdentifierPattern.isEmpty ? (draft.appNamePattern.isEmpty ? L10n.text("CustomSourceSheet.df0a8712", "自定义来源") : draft.appNamePattern) : draft.bundleIdentifierPattern
             }
             model.saveCustomRule(draft)
             dismiss()

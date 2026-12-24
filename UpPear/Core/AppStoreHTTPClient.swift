@@ -98,7 +98,7 @@ actor AppStoreHTTPClient: AppStoreResourceClient {
                 if attempt < policy.retryLimit { try await sleep(1); continue }
                 var gate = gates[host] ?? Gate()
                 gate.blocked = now().addingTimeInterval(policy.failureCooldown)
-                gate.failure = .init(retryAt: gate.blocked, message: "商店网络查询失败，请重试。")
+                gate.failure = .init(retryAt: gate.blocked, message: L10n.text("AppStoreHTTPClient.8fe23032", "商店网络查询失败，请重试。"))
                 gates[host] = gate
                 throw error
             }

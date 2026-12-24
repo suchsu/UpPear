@@ -12,10 +12,10 @@ enum BulkUpgradeError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .brewMissing: "未找到可执行的 brew，请先安装 Homebrew。"
-        case .terminalMissing: "未找到终端 App，无法在前台展示升级过程。"
-        case .noTargets: "没有可执行升级的项目。"
-        case .sparkleUnavailable: "该项目没有可用的 Sparkle 更新源。"
+        case .brewMissing: L10n.text("TerminalLauncher.1214b5d5", "未找到可执行的 brew，请先安装 Homebrew。")
+        case .terminalMissing: L10n.text("TerminalLauncher.77aaae3c", "未找到终端 App，无法在前台展示升级过程。")
+        case .noTargets: L10n.text("TerminalLauncher.5aa14e6a", "没有可执行升级的项目。")
+        case .sparkleUnavailable: L10n.text("TerminalLauncher.8ebc3696", "该项目没有可用的 Sparkle 更新源。")
         }
     }
 }
@@ -26,6 +26,7 @@ enum TerminalLauncher {
         let title: String
         let packages: [String]
         let executable: URL
+        var installsHomebrew = false
     }
 
     static var installHomebrew: Plan {
@@ -34,16 +35,16 @@ enum TerminalLauncher {
         export PATH=/usr/bin:/bin:/usr/sbin:/sbin
         unset NONINTERACTIVE CI
         if [[ -e /opt/homebrew/bin/brew || -e /usr/local/bin/brew ]]; then
-          echo '已发现 Homebrew，请回到 UpPear 重新检测。'
+          printf '%s\\n' \(shellQuote(L10n.text("TerminalLauncher.8eb16031", "已发现 Homebrew，请回到 UpPear 重新检测。")))
           exit 1
         fi
         /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
         result=$?
-        echo '请回到 UpPear 查看检测结果。'
-        if [[ -t 0 ]]; then read -r '?按回车键结束。'; fi
+        printf '%s\\n' \(shellQuote(L10n.text("TerminalLauncher.a991d562", "请回到 UpPear 查看检测结果。")))
+        if [[ -t 0 ]]; then read -r \(shellQuote("?" + L10n.text("TerminalLauncher.01c56d16", "按回车键结束。"))); fi
         exit "$result"
         """
-        return Plan(script: script, title: "安装 Homebrew", packages: [], executable: URL(fileURLWithPath: "/bin/bash"))
+        return Plan(script: script, title: L10n.text("TerminalLauncher.3636c9f2", "安装 Homebrew"), packages: [], executable: URL(fileURLWithPath: "/bin/bash"), installsHomebrew: true)
     }
 
     /// The completion file contains only process status. Never capture stdin
@@ -63,7 +64,7 @@ enum TerminalLauncher {
         if let end = script.range(of: "if [[ -t 0 ]];", options: .backwards) {
             script.insert(contentsOf: "trap - EXIT\nprint -r -- \"exit:$result\" > \"$uppear_marker\"\n", at: end.lowerBound)
         }
-        return Plan(script: script, title: plan.title, packages: plan.packages, executable: plan.executable)
+        return Plan(script: script, title: plan.title, packages: plan.packages, executable: plan.executable, installsHomebrew: plan.installsHomebrew)
     }
 
     @MainActor
@@ -97,9 +98,9 @@ enum TerminalLauncher {
         let title: String
         switch command.arguments {
         case ["upgrade", "--formula", name], ["upgrade", "--cask", name]:
-            title = "Homebrew 单项升级"
+            title = L10n.text("TerminalLauncher.546116d5", "Homebrew 单项升级")
         case ["install", "--cask", "--adopt", name] where ActionResolver.validCaskToken(name):
-            title = "交给 Homebrew 管理"
+            title = L10n.text("TerminalLauncher.10d60c09", "交给 Homebrew 管理")
         default: return nil
         }
         return makePlan(title: title, executable: command.executable, commands: [command.arguments], packages: [name])
@@ -119,8 +120,8 @@ enum TerminalLauncher {
             }
         }
         guard !commands.isEmpty else { return nil }
-        let lines = targets.map { "\($0.name)  \($0.installedVersion) → \($0.availableVersion ?? "最新版")" }
-        return makePlan(title: "Homebrew 批量升级", executable: executable, commands: commands,
+        let lines = targets.map { "\($0.name)  \($0.installedVersion) → \($0.availableVersion ?? L10n.text("TerminalLauncher.1f41bacb", "最新版"))" }
+        return makePlan(title: L10n.text("TerminalLauncher.2df2b53e", "Homebrew 批量升级"), executable: executable, commands: commands,
                         packages: targets.compactMap(\.packageName), lines: lines)
     }
 
@@ -128,6 +129,9 @@ enum TerminalLauncher {
                                  packages: [String], lines: [String] = []) -> Plan {
         let command = commands.map { ([executable.path] + $0).map(shellQuote).joined(separator: " ") }
             .joined(separator: " && ")
+        let marker = "UPPEAR_EXIT_CODE"
+        let resultMessage = L10n.text("TerminalLauncher.1f2dde13", "Homebrew 退出码 %1$@，请查看上方输出。", marker)
+            .components(separatedBy: marker).map(shellQuote).joined(separator: #""$result""#)
         let summary = lines.map { "printf '  · %s\\n' " + shellQuote($0) }.joined(separator: "\n")
         // zsh reserves $status. Preserve the real exit code, including SIGINT,
         // and wait for Return even if Terminal closes successful shells.
@@ -136,7 +140,7 @@ enum TerminalLauncher {
         export PATH=\(shellQuote(executable.deletingLastPathComponent().path)):/usr/bin:/bin:/usr/sbin:/sbin:$PATH
         printf '%s\\n' \(shellQuote("UpPear · " + title))
         \(summary)
-        printf '%s\\n' \(shellQuote(command)) '按 Control-C 可中止。'
+        printf '%s\\n' \(shellQuote(command)) \(shellQuote(L10n.text("TerminalLauncher.061250a3", "按 Control-C 可中止。")))
         trap 'interrupted=1' INT
         interrupted=0
         \(command)
@@ -144,14 +148,14 @@ enum TerminalLauncher {
         trap - INT
         if (( interrupted || result == 130 )); then
           result=130
-          echo '操作已中止。'
+          printf '%s\\n' \(shellQuote(L10n.text("TerminalLauncher.4b092d2f", "操作已中止。")))
         elif (( result == 0 )); then
-          echo 'Homebrew 命令已完成。'
+          printf '%s\\n' \(shellQuote(L10n.text("TerminalLauncher.cec761e2", "Homebrew 命令已完成。")))
         else
-          echo "Homebrew 退出码 $result，请查看上方输出。"
+          printf '%s\\n' \(resultMessage)
         fi
-        echo '回到 UpPear 检查更新以核实状态。'
-        if [[ -t 0 ]]; then read -r '?按回车键结束。'; fi
+        printf '%s\\n' \(shellQuote(L10n.text("TerminalLauncher.c51d4e33", "回到 UpPear 检查更新以核实状态。")))
+        if [[ -t 0 ]]; then read -r \(shellQuote("?" + L10n.text("TerminalLauncher.01c56d16", "按回车键结束。"))); fi
         exit "$result"
         """
         return Plan(script: script, title: title, packages: packages, executable: executable)
@@ -171,7 +175,7 @@ enum TerminalLauncher {
         guard let terminal else { throw BulkUpgradeError.terminalMissing }
         if plan.packages.isEmpty {
             guard plan.executable == installHomebrew.executable,
-                  plan.title == installHomebrew.title else { throw BulkUpgradeError.noTargets }
+                  plan.installsHomebrew else { throw BulkUpgradeError.noTargets }
         } else if plan.executable != HomebrewUpdateChecker.executable {
             throw BulkUpgradeError.brewMissing
         }

@@ -41,7 +41,7 @@ enum VendorUpdateSource: String, Sendable {
     }
 
     func pendingRecord(for app: AppInfo) -> UpdateRecord {
-        UpdateRecord(app: app, source: .vendor, state: .unverified, detail: "尚未检查。",
+        UpdateRecord(app: app, source: .vendor, state: .unverified, detail: L10n.text("VendorUpdateSource.8c2fcb2b", "尚未检查。"),
             releaseNotesURL: releaseNotesPage)
     }
 
@@ -58,15 +58,15 @@ enum VendorUpdateSource: String, Sendable {
             }
             record.availableVersion = version
             guard let installed = ReleaseVersion.normalized(app.appVersion) else {
-                record.detail = "无法读取可比较的本地版本号。"
+                record.detail = L10n.text("VendorUpdateSource.f3cb23e7", "无法读取可比较的本地版本号。")
                 return record
             }
             if ReleaseVersion.newer(version, than: installed) {
                 record.state = .updateAvailable
-                record.detail = "厂商已发布新版本。"
+                record.detail = L10n.text("VendorUpdateSource.fe64dae5", "厂商已发布新版本。")
             } else {
                 record.state = .current
-                record.detail = "厂商未发布更高版本。"
+                record.detail = L10n.text("VendorUpdateSource.584475e4", "厂商未发布更高版本。")
             }
         } catch {
             record.state = .failed

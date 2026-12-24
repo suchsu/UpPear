@@ -14,7 +14,7 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
         case .appStore: "App Store"
         case .homebrew: "Homebrew"
         case .sparkle: "Sparkle"
-        case .other: "其他来源"
+        case .other: L10n.text("BulkUpgrade.cb355d5c", "其他来源")
         }
     }
 
@@ -31,18 +31,18 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
 
     public var bulkTitle: String {
         switch self {
-        case .appStore: "打开更新页"
-        case .homebrew: "终端升级"
-        case .sparkle: "批量升级"
+        case .appStore: L10n.text("BulkUpgrade.e68574a8", "打开更新页")
+        case .homebrew: L10n.text("BulkUpgrade.c8f3e446", "终端升级")
+        case .sparkle: L10n.text("BulkUpgrade.035abbae", "批量升级")
         case .other: ""
         }
     }
 
     public var bulkHelp: String {
         switch self {
-        case .appStore: "打开 App Store 的更新页面，并模拟触控板下拉刷新"
-        case .homebrew: "在终端中仅指定本组可升级的 Homebrew 软件包"
-        case .sparkle: "依次使用各应用自己的 Sparkle 更新源安装，应用会被退出并重新打开"
+        case .appStore: L10n.text("BulkUpgrade.05db6497", "打开 App Store 的更新页面，并模拟触控板下拉刷新")
+        case .homebrew: L10n.text("BulkUpgrade.abb6eefa", "在终端中仅指定本组可升级的 Homebrew 软件包")
+        case .sparkle: L10n.text("BulkUpgrade.b6e46df7", "依次使用各应用自己的 Sparkle 更新源安装，应用会被退出并重新打开")
         case .other: ""
         }
     }
@@ -50,10 +50,10 @@ public enum BulkUpgradeGroup: String, CaseIterable, Identifiable, Sendable {
     /// One-line explanation shown next to the section header.
     public var summary: String {
         switch self {
-        case .appStore: "商店统一更新，UpPear 负责打开并刷新更新页"
-        case .homebrew: "由 Homebrew 统一升级，过程在终端中可见"
-        case .sparkle: "由各应用自带的 Sparkle 更新器逐个安装"
-        case .other: "逐项处理手动安装的应用和其他独立来源"
+        case .appStore: L10n.text("BulkUpgrade.4e64d58b", "商店统一更新，UpPear 负责打开并刷新更新页")
+        case .homebrew: L10n.text("BulkUpgrade.2b8f9da7", "由 Homebrew 统一升级，过程在终端中可见")
+        case .sparkle: L10n.text("BulkUpgrade.dc23750a", "由各应用自带的 Sparkle 更新器逐个安装")
+        case .other: L10n.text("BulkUpgrade.b5cefef9", "逐项处理手动安装的应用和其他独立来源")
         }
     }
 }
@@ -74,11 +74,11 @@ public enum BulkUpgradeItemState: String, Sendable {
 
     public var title: String {
         switch self {
-        case .waiting: "等待"
-        case .running: "进行中"
-        case .succeeded: "完成"
-        case .failed: "失败"
-        case .skipped: "跳过"
+        case .waiting: L10n.text("BulkUpgrade.251bc40e", "等待")
+        case .running: L10n.text("BulkUpgrade.dc9591e5", "进行中")
+        case .succeeded: L10n.text("BulkUpgrade.c0b3fbff", "完成")
+        case .failed: L10n.text("BulkUpgrade.28384d7a", "失败")
+        case .skipped: L10n.text("BulkUpgrade.fc50a99c", "跳过")
         }
     }
 }
@@ -105,7 +105,7 @@ public struct BulkUpgradeItem: Identifiable, Sendable {
 
     mutating func apply(_ update: SparkleInstallProgress) {
         guard isActive else { return }
-        phase = update.phase.rawValue
+        phase = update.phase.title
         message = update.detail
         // A retry or a revised content length must not rewind the bar.
         if let next = update.installationFraction {
@@ -124,8 +124,8 @@ public struct BulkUpgradeSession: Sendable {
     public var singleItem: BulkUpgradeItem? { items.count == 1 ? items.first : nil }
 
     public var title: String {
-        if let item = singleItem { return "更新 " + item.name }
-        return group.title + " 批量升级"
+        if let item = singleItem { return L10n.text("BulkUpgrade.d5f527cb", "更新 ") + item.name }
+        return group.title + L10n.text("BulkUpgrade.221e88f8", " 批量升级")
     }
 
     public var completedCount: Int { items.filter { [.succeeded, .failed, .skipped].contains($0.state) }.count }

@@ -64,7 +64,7 @@ final class SelfUpdateDelegate: NSObject, @preconcurrency SPUUpdaterDelegate {
     func updater(_ updater: SPUUpdater, mayPerform updateCheck: SPUUpdateCheck) throws {
         guard !isUpgradeInProgress() else {
             throw NSError(domain: "org.uppear.SelfUpdate", code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "请等待当前软件升级完成后，再检查 UpPear 更新。"])
+                userInfo: [NSLocalizedDescriptionKey: L10n.text("SelfUpdater.a2b48dc8", "请等待当前软件升级完成后，再检查 UpPear 更新。")])
         }
     }
 

@@ -19,7 +19,7 @@ enum CustomSourceChecker {
     static func check(app: AppInfo, rule: CustomSourceRule,
                       client: any HTTPClient = NetworkClient()) async -> UpdateRecord {
         var record = UpdateRecord(app: app, source: .custom, state: .unverified,
-            detail: rule.probe.kind == .none ? "此规则只登记更新入口，不检查版本。" : "尚未获得可比较的版本。")
+            detail: rule.probe.kind == .none ? L10n.text("CustomSourceChecker.db93ccac", "此规则只登记更新入口，不检查版本。") : L10n.text("CustomSourceChecker.f7aefb42", "尚未获得可比较的版本。"))
         record.custom = CustomSourceInfo(ruleID: rule.id, ruleName: rule.displayName,
             probeKind: rule.probe.kind,
             entryURL: URL(string: rule.entryURL.trimmingCharacters(in: .whitespacesAndNewlines)))
@@ -34,27 +34,27 @@ enum CustomSourceChecker {
             let installed = app.appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !installed.isEmpty else {
                 record.state = .unverified
-                record.detail = "应用没有可读的本地版本号，只能提供更新入口。"
+                record.detail = L10n.text("CustomSourceChecker.17fff7ac", "应用没有可读的本地版本号，只能提供更新入口。")
                 return record
             }
             let current = Version(versionNumber: installed, buildNumber: nil)
             let available = Version(versionNumber: value, buildNumber: nil)
             guard !current.isEmpty, !available.isEmpty else {
                 record.state = .unverified
-                record.detail = "本地版本（\(installed)）与来源版本（\(value)）无法比较。"
+                record.detail = L10n.text("CustomSourceChecker.e66f60f8", "本地版本（%1$@）与来源版本（%2$@）无法比较。", installed, value)
                 return record
             }
             if available > current {
                 record.state = .updateAvailable
-                record.detail = "由自定义规则「\(rule.displayName)」检查到新版本，请在官方入口完成安装。"
+                record.detail = L10n.text("CustomSourceChecker.52c1d5b1", "由自定义规则「%1$@」检查到新版本，请在官方入口完成安装。", rule.displayName)
             } else {
                 record.state = .current
-                record.detail = "自定义规则未发现更高的官方版本。"
+                record.detail = L10n.text("CustomSourceChecker.0a494d1c", "自定义规则未发现更高的官方版本。")
             }
             return record
         } catch {
             record.state = .failed
-            record.detail = "自定义规则检查失败：\(error.localizedDescription)"
+            record.detail = L10n.text("CustomSourceChecker.9dc80b78", "自定义规则检查失败：%1$@", error.localizedDescription)
             return record
         }
     }
@@ -131,7 +131,7 @@ enum CustomSourceChecker {
 
     static func normalize(_ raw: String) -> String {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        for marker in ["版本", "version", "Version", "VERSION"] where value.hasPrefix(marker) {
+        for marker in [L10n.text("GitHubSourceSheet.5f76b2bf", "版本"), "version", "Version", "VERSION"] where value.hasPrefix(marker) {
             value.removeFirst(marker.count)
         }
         value = value.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r\n:：vV="))

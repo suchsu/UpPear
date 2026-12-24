@@ -6,11 +6,11 @@ enum AppFilter: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .updates: "可用更新"
-        case .all: "全部项目"
-        case .failed: "检查失败"
-        case .unsupported: "手动检查"
-        case .ignored: "忽略与跳过"
+        case .updates: L10n.text("MainWindow.d10d9a99", "可用更新")
+        case .all: L10n.text("MainWindow.e3040dfd", "全部项目")
+        case .failed: L10n.text("MainWindow.4f6f0625", "检查失败")
+        case .unsupported: L10n.text("MainWindow.e0079d56", "手动检查")
+        case .ignored: L10n.text("MainWindow.cd77c694", "忽略与跳过")
         }
     }
     var symbol: String {
@@ -39,11 +39,14 @@ struct LibraryQuery: Hashable {
     var source: UpdateSource?
     var search = ""
     var showSkipped = false
+    var showSyncRules = false
 
     var isRestricted: Bool { source != nil || !search.isEmpty }
 
     func onPage(_ records: [UpdateRecord], skipped: [UpdateRecord]) -> [UpdateRecord] {
         if page == .ignored { return showSkipped ? skipped : records.filter { $0.state == .skipped } }
+        // This section has no update count and no batch action.
+        if page == .updates { return records.filter { page.includes($0) || $0.needsReceiptSync } }
         return records.filter(page.includes)
     }
 
@@ -67,6 +70,11 @@ private extension UpdateSource {
     var filterTitle: String { self == .homebrewCask ? "Homebrew" : title }
 }
 
+private struct LibraryPresentation: Hashable {
+    let checkedAt: Date?
+    let channels: [String: String]
+}
+
 private struct LibrarySheet: Identifiable {
     enum Kind { case detail, github, custom }
     let kind: Kind
@@ -88,29 +96,34 @@ struct MainWindow: View {
     private func navigate(_ page: AppFilter) {
         guard page != query.page else { return }
         query = LibraryQuery(page: page, showSkipped: page == .ignored && model.ignoredCount == 0 && !model.skippedVersions.isEmpty)
+        query.showSyncRules = page == .ignored && model.ignoredCount == 0 && model.skippedVersions.isEmpty && !model.receiptRules.isEmpty
     }
 
     var body: some View {
         let records = model.records
         let page = query.onPage(records, skipped: query.page == .ignored ? model.skippedRecords : [])
         let visible = query.visible(page)
-        let sources = Set(page.map { $0.source.libraryFilter }).sorted { $0.filterTitle < $1.filterTitle }
+        let sources = query.showSyncRules ? [] : Set(page.map { $0.source.libraryFilter }).sorted { $0.filterTitle < $1.filterTitle }
         NavigationSplitView {
             sidebar(records)
-                .navigationSplitViewColumnWidth(min: 164, ideal: 185, max: 230)
+                .navigationSplitViewColumnWidth(min: 180, ideal: 206, max: 260)
         } detail: {
             VStack(spacing: 0) {
                 if query.page == .ignored {
-                    Picker("管理更新", selection: $query.showSkipped) {
-                        Text("已忽略 (\(model.ignoredCount))").tag(false)
-                        Text("已跳过 (\(model.skippedVersions.count))").tag(true)
+                    Picker(L10n.text("MainWindow.9696620b", "管理更新"), selection: Binding(
+                        get: { query.showSyncRules ? 2 : (query.showSkipped ? 1 : 0) },
+                        set: { query.showSyncRules = $0 == 2; query.showSkipped = $0 == 1; query.source = nil }
+                    )) {
+                        Text(L10n.text("MainWindow.d08517ec", "已忽略 (%1$@)", model.ignoredCount.formatted())).tag(0)
+                        Text(L10n.text("MainWindow.3531cf90", "已跳过 (%1$@)", model.skippedVersions.count.formatted())).tag(1)
+                        Text(L10n.text("Receipt.rules", "同步提醒 (%1$@)", model.receiptRules.count.formatted())).tag(2)
                     }.labelsHidden().pickerStyle(.segmented).fixedSize().padding(.vertical, 10)
                 }
                 if let source = query.source {
                     HStack {
                         Button { query.source = nil } label: {
                             Label(source.filterTitle, systemImage: "xmark.circle.fill")
-                        }.controlSize(.small).help("清除来源筛选")
+                        }.controlSize(.small).help(L10n.text("MainWindow.498c75f6", "清除来源筛选"))
                         Spacer()
                     }.padding(.horizontal, 20).padding(.vertical, 6)
                 }
@@ -121,7 +134,7 @@ struct MainWindow: View {
                     SparkleQueueSummary(session: session, onStop: model.cancelBulkUpgrade)
                         .padding(.horizontal, 18).frame(height: 36)
                 }
-                library(visible)
+                if query.showSyncRules { receiptRules } else { library(visible) }
                 if showsStatus || model.errorMessage != nil || model.noticeMessage != nil { Divider() }
                 if let error = model.errorMessage {
                     message(error, error: true) { model.errorMessage = nil }
@@ -132,7 +145,7 @@ struct MainWindow: View {
             }
             .frame(minWidth: 540, maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle(query.page.title)
-            .searchable(text: $query.search, placement: .toolbar, prompt: "搜索软件与扩展")
+            .searchable(text: $query.search, placement: .toolbar, prompt: L10n.text("MainWindow.a3ab53a3", "搜索软件与扩展"))
             .toolbar { tools(sources) }
         }
         .tint(.pearAccent)
@@ -153,6 +166,34 @@ struct MainWindow: View {
                                     set: { if !$0 { model.cancelSparkleBulkConfirmation() } })) {
             SparkleBulkConfirmation(records: model.pendingSparkleBulk, model: model)
         }
+        .environment(\.layoutDirection, L10n.rtl ? .rightToLeft : .leftToRight)
+    }
+
+    private var receiptRules: some View {
+        let rules = model.receiptRules.filter { _, rule in
+            query.search.isEmpty || rule.name.localizedCaseInsensitiveContains(query.search)
+                || rule.token.localizedCaseInsensitiveContains(query.search)
+        }.sorted { $0.value.name.localizedStandardCompare($1.value.name) == .orderedAscending }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text(L10n.text("Receipt.independent", "仅管理 Homebrew 同步提醒，不影响软件更新。"))
+                    .font(.callout).foregroundStyle(.secondary)
+                ForEach(rules, id: \.key) { id, rule in
+                    Divider()
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(rule.name).fontWeight(.medium)
+                            Text(rule.token + " · " + (rule.version.map {
+                                L10n.text("MainWindow.0fcf837e", "已跳过 %1$@", $0)
+                            } ?? L10n.text("Receipt.ignored", "已忽略同步提醒")))
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button(L10n.text("Receipt.restore", "恢复同步提醒")) { model.restoreReceipt(id) }
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+        }
     }
 
     private func sidebar(_ records: [UpdateRecord]) -> some View {
@@ -163,7 +204,7 @@ struct MainWindow: View {
                 Text("UpPear").font(.title3.weight(.semibold)).foregroundStyle(Color.libraryInk)
             }.padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 8)
             ForEach(AppFilter.allCases) { item in
-                let count = item == .ignored ? model.ignoredCount + model.skippedVersions.count :
+                let count = item == .ignored ? model.ignoredCount + model.skippedVersions.count + model.receiptRules.count :
                     records.filter(item.includes).count
                 let selected = query.page == item
                 Button { navigate(item) } label: {
@@ -171,14 +212,14 @@ struct MainWindow: View {
                         Image(systemName: item.symbol)
                             .frame(width: 17)
                             .foregroundStyle(item == .failed && count > 0 ? Color.libraryWarning : .pearAccent)
-                        Text(item.title).lineLimit(1).foregroundStyle(Color.libraryInk)
+                        Text(item.title).lineLimit(2).minimumScaleFactor(0.85).foregroundStyle(Color.libraryInk)
                         Spacer(minLength: 2)
                         if count > 0 {
                             Text("\(count)").font(.callout.monospacedDigit()).foregroundStyle(Color.libraryInk.opacity(0.75))
                         }
                     }
                     .fontWeight(selected ? .semibold : .regular)
-                    .padding(.horizontal, 10).frame(height: 35)
+                    .padding(.horizontal, 10).frame(minHeight: 38)
                     .background(selected ? Color.pearAccent.opacity(0.15) : Color.clear,
                                 in: RoundedRectangle(cornerRadius: 10))
                     .contentShape(Rectangle())
@@ -195,27 +236,27 @@ struct MainWindow: View {
     @ToolbarContentBuilder private func tools(_ sources: [UpdateSource]) -> some ToolbarContent {
         ToolbarItemGroup {
             if query.page == .failed, !model.failedAppStoreRecords.isEmpty {
-                Button("重试商店查询", systemImage: "arrow.clockwise.circle") { model.retryFailedAppStore() }
+                Button(L10n.text("MainWindow.7f9d5c40", "重试商店查询"), systemImage: "arrow.clockwise.circle") { model.retryFailedAppStore() }
                     .disabled(model.isChecking || !model.retryingAppStoreIDs.isEmpty)
             }
             Menu {
-                Picker("筛选来源", selection: $query.source) {
-                    Text("全部来源").tag(UpdateSource?.none)
+                Picker(L10n.text("MainWindow.f0b02b05", "筛选来源"), selection: $query.source) {
+                    Text(L10n.text("MainWindow.9f357adb", "全部来源")).tag(UpdateSource?.none)
                     ForEach(sources, id: \.rawValue) { source in
                         Text(source.filterTitle).tag(Optional(source))
                     }
                 }.pickerStyle(.inline)
             } label: {
-                Label("筛选来源", systemImage: query.source == nil ?
+                Label(L10n.text("MainWindow.f0b02b05", "筛选来源"), systemImage: query.source == nil ?
                       "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
             }.disabled(sources.count < 2 && query.source == nil)
-                .help("按当前来源筛选").accessibilityIdentifier("filter-source")
+                .help(L10n.text("MainWindow.3bea802e", "按当前来源筛选")).accessibilityIdentifier("filter-source")
             if model.isChecking || !model.retryingAppStoreIDs.isEmpty {
-                Button("取消检查", systemImage: "xmark.circle") { model.cancelCheck() }
+                Button(L10n.text("MainWindow.4d761bde", "取消检查"), systemImage: "xmark.circle") { model.cancelCheck() }
             } else {
-                Button("检查更新", systemImage: "arrow.clockwise") { model.checkNow() }
+                Button(L10n.text("MainWindow.7f68ebad", "检查更新"), systemImage: "arrow.clockwise") { model.checkNow() }
                     .keyboardShortcut("r", modifiers: .command)
-                    .help("检查更新 (⌘R)")
+                    .help(L10n.text("MainWindow.8063d570", "检查更新 (⌘R)"))
             }
         }
     }
@@ -236,6 +277,7 @@ struct MainWindow: View {
                     ScrollView {
                         LazyVStack(spacing: 0, pinnedViews: runningBatch == nil ? [] : [.sectionHeaders]) {
                             if query.page == .updates {
+                                let pending = items.filter { $0.needsReceiptSync && $0.state != .updateAvailable }
                                 ForEach(BulkUpgradePlanner.sections(in: items)) { section in
                                     Section {
                                         rows(section.records, columns: columns)
@@ -243,10 +285,23 @@ struct MainWindow: View {
                                         sectionHeader(section)
                                     }
                                 }
+                                if !pending.isEmpty {
+                                    Section {
+                                        rows(pending, columns: columns)
+                                    } header: {
+                                        Label(L10n.text("CaskRecord.pending", "Homebrew 记录待同步"), systemImage: "arrow.triangle.2.circlepath")
+                                            .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                                            .padding(.vertical, 10).background(.background)
+                                    }
+                                }
                             } else {
                                 rows(items, columns: columns)
                             }
-                        }.padding(.horizontal, columns.inset).padding(.bottom, 10)
+                        }
+                        // Invalidate the lazy section cache when a row moves across
+                        // groups. Keep the ScrollView itself and its position.
+                        .id(LibraryPresentation(checkedAt: model.snapshot?.completedAt, channels: model.preferredChannels))
+                        .padding(.horizontal, columns.inset).padding(.bottom, 10)
                     }.id(query)
                 }
             }
@@ -254,7 +309,7 @@ struct MainWindow: View {
     }
 
     @ViewBuilder private func rows(_ records: [UpdateRecord], columns: LibraryColumns) -> some View {
-        ForEach(records) { record in
+        ForEach(records, id: \.rowID) { record in
             LibraryRow(record: record, model: model, page: query.page, columns: columns) { kind in
                 sheet = LibrarySheet(kind: kind, id: record.id)
             }
@@ -268,7 +323,7 @@ struct MainWindow: View {
                 HStack {
                     SparkleQueueSummary(session: session, onStop: model.cancelBulkUpgrade)
                     if !model.bulkTargets(for: .sparkle).isEmpty {
-                        Button("加入队列") { model.upgradeAll(.sparkle) }
+                        Button(L10n.text("MainWindow.bc3b684c", "加入队列")) { model.upgradeAll(.sparkle) }
                             .disabled(!model.canUpgrade(.sparkle) || query.isRestricted)
                     }
                 }
@@ -283,13 +338,13 @@ struct MainWindow: View {
                             Button(section.group.bulkTitle) { model.upgradeAll(section.group) }
                                 .buttonStyle(.borderless).font(.callout.weight(.medium))
                                 .disabled(!model.canUpgrade(section.group) || query.isRestricted)
-                                .help(query.isRestricted ? "清除搜索和筛选后可批量处理" : section.group.bulkHelp)
+                                .help(query.isRestricted ? L10n.text("MainWindow.6273d14b", "清除搜索和筛选后可批量处理") : section.group.bulkHelp)
                                 .accessibilityIdentifier("bulk-upgrade-\(section.group.rawValue)")
                         }
                     }
                 }
             }
-        }.frame(height: 30).padding(.top, 13).background(.background)
+        }.frame(minHeight: 30).padding(.top, 13).background(.background)
     }
 
     private func message(_ text: String, error: Bool, dismiss: @escaping () -> Void) -> some View {
@@ -298,7 +353,7 @@ struct MainWindow: View {
                 .foregroundStyle(error ? Color.orange : .green)
             Text(text).font(.callout).textSelection(.enabled)
             Spacer()
-            Button("关闭", systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.plain)
+            Button(L10n.text("MainWindow.3fd47edc", "关闭"), systemImage: "xmark", action: dismiss).labelStyle(.iconOnly).buttonStyle(.plain)
         }.padding(.horizontal, 18).padding(.top, 8)
     }
 
@@ -321,22 +376,24 @@ struct MainWindow: View {
                 SparkleRowProgress(item: item).frame(width: 104)
                     .frame(height: 36)
                     .overlay(alignment: .bottom) {
-                        SparkleProgressLine(fraction: item.fraction, label: "\(item.name) 安装进度")
+                        SparkleProgressLine(fraction: item.fraction, label: L10n.text("MainWindow.a091224a", "%1$@ 安装进度", item.name))
                     }
             } else if model.showLastCheck, !model.refreshRequested {
                 if let snapshot = model.snapshot {
-                    Text("上次检查于 \(snapshot.completedAt, style: .relative)前")
+                    TimelineView(.periodic(from: .now, by: 60)) { _ in
+                        Text(L10n.text("SettingsView.3ad2f531", "上次检查：%1$@", L10n.relativeTime(snapshot.completedAt)))
+                    }
                         .accessibilityIdentifier("last-check-time")
-                } else { Text("尚未检查") }
+                } else { Text(L10n.text("MainWindow.cdbc0434", "尚未检查")) }
             }
-            if model.refreshRequested { Text("更新结束后刷新").lineLimit(1) }
+            if model.refreshRequested { Text(L10n.text("MainWindow.5048cb23", "更新结束后刷新")).lineLimit(1) }
             Spacer()
             if let session = model.bulkSession, session.isFinished {
                 SparkleResult(session: session, dismiss: { model.bulkSession = nil })
                     .layoutPriority(1)
             }
             if let warnings = model.snapshot?.warnings, !warnings.isEmpty {
-                Button("\(warnings.count) 条检查说明", systemImage: "info.circle") { showWarnings.toggle() }
+                Button(L10n.count("MainWindow.fe2f3296", "%lld 条检查说明", warnings.count), systemImage: "info.circle") { showWarnings.toggle() }
                     .buttonStyle(.plain)
                     .popover(isPresented: $showWarnings) {
                         ScrollView {
@@ -353,21 +410,21 @@ struct MainWindow: View {
     private var emptyState: some View {
         let initial = model.snapshot == nil
         let failed = query.page == .updates && !query.isRestricted && model.failureCount > 0
-        let title = model.isChecking ? "正在检查" : initial ? "检查 Mac 上的软件" :
-            query.isRestricted ? "没有匹配的项目" : query.page == .updates ? "没有可用更新" :
-            query.page == .failed ? "没有检查失败的项目" : query.page == .ignored ?
-            (query.showSkipped ? "没有已跳过的更新" : "没有已忽略的项目") : "没有项目"
+        let title = model.isChecking ? L10n.text("MainWindow.d85ff08f", "正在检查") : initial ? L10n.text("MainWindow.6e647684", "检查 Mac 上的软件") :
+            query.isRestricted ? L10n.text("MainWindow.3cc529ee", "没有匹配的项目") : query.page == .updates ? L10n.text("MainWindow.73530ee4", "没有可用更新") :
+            query.page == .failed ? L10n.text("MainWindow.30f20093", "没有检查失败的项目") : query.page == .ignored ?
+            (query.showSkipped ? L10n.text("MainWindow.81b41991", "没有已跳过的更新") : L10n.text("MainWindow.2b9b0666", "没有已忽略的项目")) : L10n.text("MainWindow.72da1812", "没有项目")
         return ContentUnavailableView {
             Label(title, systemImage: model.isChecking || initial ? "arrow.triangle.2.circlepath" :
                     query.isRestricted ? "magnifyingglass" : failed ? "exclamationmark.circle" : "checkmark.circle")
         } actions: {
             if !model.isChecking {
                 if initial {
-                    Button("检查更新") { model.checkNow() }.buttonStyle(.borderedProminent)
+                    Button(L10n.text("MainWindow.7f68ebad", "检查更新")) { model.checkNow() }.buttonStyle(.borderedProminent)
                 } else if query.isRestricted {
-                    Button("清除筛选与搜索") { query.source = nil; query.search = "" }
+                    Button(L10n.text("MainWindow.79fb8445", "清除筛选与搜索")) { query.source = nil; query.search = "" }
                 } else if failed {
-                    Button("查看 \(model.failureCount) 个检查失败的项目") { navigate(.failed) }
+                    Button(L10n.count("MainWindow.58d43710", "查看 %lld 个检查失败的项目", model.failureCount)) { navigate(.failed) }
                 }
             }
         }
@@ -390,13 +447,13 @@ private struct LibrarySheetContent: View {
                     Divider()
                     HStack {
                         Spacer()
-                        Button("完成") { dismiss() }.keyboardShortcut(.cancelAction)
+                        Button(L10n.text("MainWindow.c0b3fbff", "完成")) { dismiss() }.keyboardShortcut(.cancelAction)
                     }.padding(14)
-                }.frame(width: 500, height: 510)
+                }.frame(width: 500, height: record.needsReceiptSync ? nil : 510)
                     .onChange(of: model.canEdit(record)) { _, allowed in if !allowed && model.isUpgrading && !model.isChecking { dismiss() } }
             }
         } else {
-            Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).padding(30)
+            Button(L10n.text("MainWindow.3fd47edc", "关闭")) { dismiss() }.keyboardShortcut(.cancelAction).padding(30)
                 .onAppear { dismiss() }
         }
     }
@@ -410,7 +467,7 @@ private struct LibraryColumns {
     var channel: CGFloat { narrow ? 104 : 134 }
     let combinedVersion: CGFloat
     let version: CGFloat = 100
-    let actions: CGFloat = 122
+    var actions: CGFloat { narrow ? 126 : 146 }
     init(width: CGFloat, all: Bool) {
         combinedVersion = min(228, max(174, width - 570))
         narrow = width < 710
@@ -419,10 +476,10 @@ private struct LibraryColumns {
 
     var header: some View {
         HStack(spacing: 10) {
-            Text("项目").frame(maxWidth: .infinity, alignment: .leading)
-            Text("已安装").frame(width: version, alignment: .leading)
-            Text("版本 / 状态").frame(width: version, alignment: .leading)
-            Text("更新渠道").frame(width: channel, alignment: .leading)
+            Text(L10n.text("MainWindow.79f326be", "项目")).frame(maxWidth: .infinity, alignment: .leading)
+            Text(L10n.text("MainWindow.a8b6c39d", "已安装")).frame(width: version, alignment: .leading)
+            Text(L10n.text("MainWindow.6d43acd9", "版本 / 状态")).frame(width: version, alignment: .leading)
+            Text(L10n.text("MainWindow.9550e475", "更新渠道")).frame(width: channel, alignment: .leading)
             Color.clear.frame(width: actions, height: 1)
         }.font(.callout).foregroundStyle(.secondary)
             .padding(.horizontal, inset).frame(height: 36)
@@ -437,19 +494,24 @@ private struct LibraryRow: View {
     let columns: LibraryColumns
     let present: (LibrarySheet.Kind) -> Void
 
+    @State private var receiptRequest: UpdateRecord?
+
     private var installation: BulkUpgradeItem? {
         guard record.source == .sparkle, let session = model.bulkSession, !session.isFinished else { return nil }
         return session.items.first { $0.id == record.id && $0.state != .failed }
     }
 
-    private var installed: String { record.installedVersion.isEmpty ? "未知" : record.installedVersion }
-    private var latest: String { record.availableVersion ?? "未知" }
+    private var installed: String { record.installedVersion.isEmpty ? L10n.text("MainWindow.4d8c1c5b", "未知") : record.installedVersion }
+    private var latest: String { record.availableVersion ?? L10n.text("MainWindow.4d8c1c5b", "未知") }
     private var retry: Bool { record.source == .appStore && [.failed, .unverified].contains(record.state) }
     private var isUpdate: Bool { record.state == .updateAvailable }
     private var action: UpdateAction { ActionResolver.action(for: record, primaryRegion: model.primaryRegion) }
 
     var body: some View {
         let item = installation
+        // A long receipt can use an empty channel column without moving the actions.
+        let extendVersion = page == .updates && !columns.narrow && !isUpdate && record.needsReceiptSync
+            && record.bulkGroup != .other && !showsChannelMenu
         HStack(spacing: 10) {
             Button { present(.detail) } label: {
                 HStack(spacing: 10) {
@@ -460,26 +522,38 @@ private struct LibraryRow: View {
                         if columns.narrow {
                             HStack(spacing: 6) {
                                 if page == .all && !isUpdate {
-                                    Text(installed).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(L10n.version(installed)).font(.callout.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 versionLabel
                             }
                         }
+                        if record.needsReceiptSync && (page != .updates || isUpdate) {
+                            Text(L10n.text("CaskRecord.pending", "Homebrew 记录待同步")).font(.caption).foregroundStyle(Color.pearAccent)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        if page == .updates, !isUpdate, record.needsReceiptSync,
+                           let info = record.caskRecord, info.status != .ready {
+                            Text(info.status.explanation).font(.caption).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         if record.isPinned || record.isPreRelease {
-                            Text(record.isPinned ? "已固定版本" : "预发布版").font(.caption).foregroundStyle(.secondary)
+                            Text(record.isPinned ? L10n.text("MainWindow.cdbdb509", "已固定版本") : L10n.text("MainWindow.896ec8e1", "预发布版")).font(.caption).foregroundStyle(.secondary)
                         }
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("detail-\(record.id)")
             if columns.table {
-                Text(installed).help(installed).lineLimit(1).frame(width: columns.version, alignment: .leading)
+                Text(L10n.version(installed)).help(installed).lineLimit(1).frame(width: columns.version, alignment: .leading)
                     .foregroundStyle(.secondary)
                 versionLabel.frame(width: columns.version, alignment: .leading)
             }
-            channelLabel.frame(width: columns.channel, alignment: columns.table ? .leading : .trailing)
+            if !extendVersion {
+                channelLabel.frame(width: columns.channel, alignment: columns.table ? .leading : .trailing)
+            }
             if !columns.table && !columns.narrow {
-                versionLabel.frame(width: columns.combinedVersion, alignment: .trailing)
+                let width = columns.combinedVersion + (extendVersion ? columns.channel + 10 : 0)
+                versionLabel.frame(width: width, alignment: .trailing)
             }
             HStack(spacing: 9) {
                 if let item, item.isActive {
@@ -493,29 +567,43 @@ private struct LibraryRow: View {
                     }
                 }
                 Menu {
-                    Button("查看详情…") { present(.detail) }
+                    Button(L10n.text("MainWindow.7aab99ff", "查看详情…")) { present(.detail) }
                     if record.canConfigureChannel {
-                        Menu("更新渠道") { channelChoices }
+                        Menu(L10n.text("MainWindow.9550e475", "更新渠道")) { channelChoices }
                     }
                     Divider()
-                    RecordCommands(record: record, model: model)
+                    rowCommands
                 } label: { Image(systemName: "ellipsis").frame(width: 20, height: 22).contentShape(Rectangle()) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .tint(.secondary).accessibilityLabel("\(record.name) 更多操作").help("更多操作")
+                .tint(.secondary).accessibilityLabel(L10n.text("MainWindow.31ebf68b", "%1$@ 更多操作", record.name)).help(L10n.text("MainWindow.9f07d2ce", "更多操作"))
             }.frame(width: columns.actions)
         }
         .padding(.vertical, 7)
         .frame(minHeight: columns.table ? 50 : 58)
         .overlay(alignment: .bottom) {
             if let item, item.isActive {
-                SparkleProgressLine(fraction: item.fraction, label: "\(item.name) 安装进度")
+                SparkleProgressLine(fraction: item.fraction, label: L10n.text("MainWindow.a091224a", "%1$@ 安装进度", item.name))
                     .padding(.bottom, 3)
             }
         }
+        .modifier(ReceiptConfirmation(model: model, request: $receiptRequest))
         .contextMenu {
-            Button("查看详情…") { present(.detail) }
-            if record.canConfigureChannel { Menu("更新渠道") { channelChoices } }
+            Button(L10n.text("MainWindow.7aab99ff", "查看详情…")) { present(.detail) }
+            if record.canConfigureChannel { Menu(L10n.text("MainWindow.9550e475", "更新渠道")) { channelChoices } }
             Divider()
+            rowCommands
+        }
+    }
+
+    @ViewBuilder private var rowCommands: some View {
+        if record.needsReceiptSync {
+            Section(L10n.text("CaskRecord.pending", "Homebrew 记录待同步")) {
+                Button(L10n.text("CaskRecord.action", "同步记录…")) { receiptRequest = record }
+                    .disabled(!model.canSyncReceipt(record))
+                ReceiptCommands(record: record, model: model)
+            }
+        }
+        if page != .updates || isUpdate || !record.needsReceiptSync {
             RecordCommands(record: record, model: model)
         }
     }
@@ -524,20 +612,24 @@ private struct LibraryRow: View {
         ChannelCommands(record: record, model: model, github: { present(.github) }, custom: { present(.custom) })
     }
 
-    @ViewBuilder private var channelLabel: some View {
+    private var showsChannelMenu: Bool {
         let choices = model.channelOptions(for: record)
-        if record.canConfigureChannel && (choices.count > 1 || model.preferredChannels[record.channelIdentity] != nil ||
-            choices.contains(where: { $0.channelID != record.channelID })) {
+        return record.canConfigureChannel && (choices.count > 1 || model.preferredChannels[record.channelIdentity] != nil ||
+            choices.contains(where: { $0.channelID != record.channelID }))
+    }
+
+    @ViewBuilder private var channelLabel: some View {
+        if showsChannelMenu {
             Menu { channelChoices } label: {
                 HStack(spacing: 4) {
                     Text(record.channelTitle).lineLimit(1)
                     Image(systemName: "chevron.up.chevron.down").font(.caption2)
                 }.font(.callout).foregroundStyle(Color.pearAccent)
             }.menuStyle(.borderlessButton).menuIndicator(.hidden)
-                .disabled(!model.canSelectChannel(record)).help("选择 \(record.name) 的更新渠道")
+                .disabled(!model.canSelectChannel(record)).help(L10n.text("MainWindow.ccccfffa", "选择 %1$@ 的更新渠道", record.name))
                 .accessibilityIdentifier("channel-\(record.id)")
         } else if page != .updates || record.bulkGroup == .other {
-            Text(record.source == .unsupported ? "未指定" : record.channelTitle)
+            Text(record.source == .unsupported ? L10n.text("MainWindow.7409a608", "未指定") : record.channelTitle)
                 .font(.callout).lineLimit(1).foregroundStyle(.secondary).help(record.channelTitle)
         }
     }
@@ -546,41 +638,74 @@ private struct LibraryRow: View {
         if isUpdate {
             HStack(spacing: 7) {
                 if !columns.table {
-                    Text(installed).foregroundStyle(.secondary)
-                    Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.version(installed)).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.forward").font(.caption).foregroundStyle(.secondary)
                 }
-                Text(latest).fontWeight(.medium)
-            }.font(.callout.monospacedDigit()).lineLimit(1).help("\(installed) → \(latest)")
+                Text(L10n.version(latest)).fontWeight(.medium)
+            }.font(.callout.monospacedDigit()).lineLimit(1).help(L10n.transition(installed, latest))
+        } else if page == .updates, record.needsReceiptSync, let info = record.caskRecord, let app = record.app {
+            receiptVersions(info, app: app)
         } else {
             let status = record.state == .versionSkipped ?
-                "已跳过 \(model.skippedVersions[record.id]?.displayVersion ?? latest)" : record.statusTitle
+                L10n.text("MainWindow.0fcf837e", "已跳过 %1$@", model.skippedVersions[record.id]?.displayVersion ?? latest) : record.statusTitle
             Text(status).font(.callout).lineLimit(1).help(status)
                 .foregroundStyle([.failed, .incompatible].contains(record.state) ? Color.orange : .secondary)
         }
     }
 
+    private func receiptVersions(_ info: CaskRecord, app: AppInfo) -> some View {
+        Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 2) {
+            GridRow {
+                Text(L10n.text("CaskRecord.appVersion", "应用版本")).foregroundStyle(.secondary)
+                Text(L10n.version(app.receiptVersion))
+            }
+            GridRow {
+                Text(L10n.text("CaskRecord.available", "Homebrew 可用版本")).foregroundStyle(.secondary)
+                Text(L10n.version(info.available ?? "—")).fontWeight(.medium)
+            }
+            GridRow {
+                Text(L10n.text("CaskRecord.installed", "Homebrew 安装记录"))
+                Text(L10n.version(info.installed))
+            }.foregroundStyle(.secondary).font(.caption.monospacedDigit())
+        }.font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
+    }
+
     @ViewBuilder private var rowAction: some View {
-        if model.skippedVersions[record.id] != nil {
-            command("恢复更新") { model.restoreSkippedUpdate(record) }
+        if page == .updates && record.needsReceiptSync && !isUpdate {
+            receiptAction
+        } else if model.skippedVersions[record.id] != nil {
+            command(L10n.text("MainWindow.a80cca1a", "恢复更新")) { model.restoreSkippedUpdate(record) }
         } else if record.state == .skipped {
-            command("恢复检查") { model.toggleIgnored(record) }
+            command(L10n.text("MainWindow.30adcd2c", "恢复检查")) { model.toggleIgnored(record) }
         } else if model.retryingAppStoreIDs.contains(record.id) {
-            command("取消查询") { model.cancelAppStoreRetry(record.id) }
+            command(L10n.text("MainWindow.d2be45fd", "取消查询")) { model.cancelAppStoreRetry(record.id) }
         } else if retry {
-            command("重试") { model.retryAppStore(record) }
+            command(L10n.text("MainWindow.b8784c8d", "重试")) { model.retryAppStore(record) }
         } else if isUpdate && !record.isPinned {
             command(action.shortTitle, enabled: model.canPerform(record)) { model.performAction(record) }
-                .help(action.title + (record.source == .sparkle ? "，应用可能会退出并重新打开" : ""))
+                .help(model.actionExplanation(record) ?? action.title)
+        } else if record.needsReceiptSync {
+            receiptAction
         } else if record.state == .unsupported && record.canConfigureChannel {
-            command("配置渠道") { present(.detail) }
+            command(L10n.text("MainWindow.cde32bb3", "配置渠道")) { present(.detail) }
         } else if record.state != .current {
-            command("查看详情") { present(.detail) }
+            command(L10n.text("MainWindow.a748cc07", "查看详情")) { present(.detail) }
+        }
+    }
+
+    @ViewBuilder private var receiptAction: some View {
+        if model.syncingReceiptID == record.id {
+            ProgressView().controlSize(.small).accessibilityLabel(L10n.text("CaskRecord.sync", "同步记录"))
+        } else if let info = record.caskRecord {
+            command(L10n.text("CaskRecord.action", "同步记录…"), enabled: model.canSyncReceipt(record)) {
+                receiptRequest = record
+            }.help(info.status.explanation).accessibilityHint(info.status.explanation)
         }
     }
 
     private func command(_ title: String, enabled: Bool? = nil, run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            Text(title).lineLimit(1).frame(minWidth: 50)
+            Text(title).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.84).frame(minWidth: 50)
         }.controlSize(.regular).buttonStyle(.bordered).buttonBorderShape(.capsule)
             .disabled(!(enabled ?? model.canEdit(record))).accessibilityIdentifier("action-\(record.id)")
     }
@@ -589,11 +714,11 @@ private struct LibraryRow: View {
 private extension UpdateAction {
     var shortTitle: String {
         switch self {
-        case .appStore: "打开商店"
-        case .microsoftAutoUpdate: "打开更新器"
-        case .officialPage: "查看官网"
-        case .customEntry: "打开官网"
-        case .extensionDownload: "下载扩展"
+        case .appStore: L10n.text("MainWindow.e3e0b1d9", "打开商店")
+        case .microsoftAutoUpdate: L10n.text("MainWindow.441594bd", "打开更新器")
+        case .officialPage: L10n.text("MainWindow.76191dc0", "查看官网")
+        case .customEntry: L10n.text("MainWindow.2a387b9d", "打开官网")
+        case .extensionDownload: L10n.text("MainWindow.1e393e2d", "下载扩展")
         default: title
         }
     }

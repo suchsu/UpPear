@@ -6,11 +6,11 @@ enum HomebrewInstallation: Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .checking: "正在检测 Homebrew…"
-        case .missing: "未安装 Homebrew，其他更新来源和 Cask 目录仍可使用。"
-        case .installed(let url): "已安装 · " + url.path
-        case .incomplete(let path): "发现 Homebrew 安装痕迹，暂时无法使用。请检查路径和权限后重新检测。\n" + path
-        case .unsupported: "当前 Homebrew 安装方式需要 macOS 15 或更高版本。请查看官方安装说明。"
+        case .checking: L10n.text("HomebrewInstallation.e086eba1", "正在检测 Homebrew…")
+        case .missing: L10n.text("HomebrewInstallation.0ba6749e", "未安装 Homebrew，其他更新来源和 Cask 目录仍可使用。")
+        case .installed(let url): L10n.text("HomebrewInstallation.cf65d3e4", "已安装 · ") + url.path
+        case .incomplete(let path): L10n.text("HomebrewInstallation.c024dcc1", "发现 Homebrew 安装痕迹，暂时无法使用。请检查路径和权限后重新检测。\n") + path
+        case .unsupported: L10n.text("HomebrewInstallation.a711bfaa", "当前 Homebrew 安装方式需要 macOS 15 或更高版本。请查看官方安装说明。")
         }
     }
 

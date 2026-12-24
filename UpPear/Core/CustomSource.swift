@@ -13,21 +13,21 @@ public enum CustomProbeKind: String, Codable, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .webpage: "网页版本号"
-        case .json: "JSON 字段"
-        case .redirect: "下载链接跳转"
+        case .webpage: L10n.text("CustomSource.2c5b1d6c", "网页版本号")
+        case .json: L10n.text("CustomSource.b4d24e73", "JSON 字段")
+        case .redirect: L10n.text("CustomSource.a3fed72e", "下载链接跳转")
         case .appcast: "Sparkle appcast"
-        case .none: "不检查版本"
+        case .none: L10n.text("CustomSource.da1c381b", "不检查版本")
         }
     }
 
     public var guidance: String {
         switch self {
-        case .webpage: "读取页面 HTML，用正则取出官方最新版本号。适合官网下载页、更新日志页。"
-        case .json: "请求 JSON 接口并按点号路径取值，例如 latest.version、data.0.version。"
-        case .redirect: "对固定的最新版下载链接发起 HEAD 请求，从跳转后的最终地址里取版本号。适合 latest/download 类链接。"
-        case .appcast: "直接解析 appcast.xml，取其中最高的可用版本。适合已知 Sparkle 源但应用未在 Info.plist 声明的情形。"
-        case .none: "只登记更新入口，不判断是否有新版本。"
+        case .webpage: L10n.text("CustomSource.5ba50b34", "读取页面 HTML，用正则取出官方最新版本号。适合官网下载页、更新日志页。")
+        case .json: L10n.text("CustomSource.414270e7", "请求 JSON 接口并按点号路径取值，例如 latest.version、data.0.version。")
+        case .redirect: L10n.text("CustomSource.0be92a3f", "对固定的最新版下载链接发起 HEAD 请求，从跳转后的最终地址里取版本号。适合 latest/download 类链接。")
+        case .appcast: L10n.text("CustomSource.f4cdc33c", "直接解析 appcast.xml，取其中最高的可用版本。适合已知 Sparkle 源但应用未在 Info.plist 声明的情形。")
+        case .none: L10n.text("CustomSource.13d15edb", "只登记更新入口，不判断是否有新版本。")
         }
     }
 
@@ -97,11 +97,11 @@ public struct CustomSourceRule: Codable, Identifiable, Sendable, Hashable {
 
     public var identitySummary: String {
         var parts: [String] = []
-        if !installationPath.isEmpty { parts.append("路径") }
-        if !bundleIdentifierPattern.isEmpty { parts.append("标识符 \(bundleIdentifierPattern)") }
-        if !appNamePattern.isEmpty { parts.append("名称 \(appNamePattern)") }
-        if !teamIdentifier.isEmpty { parts.append("签名团队") }
-        return parts.isEmpty ? "未设置匹配条件" : parts.joined(separator: " · ")
+        if !installationPath.isEmpty { parts.append(L10n.text("CustomSource.77e1ea5c", "路径")) }
+        if !bundleIdentifierPattern.isEmpty { parts.append(L10n.text("CustomSource.cefee83a", "标识符 %1$@", bundleIdentifierPattern)) }
+        if !appNamePattern.isEmpty { parts.append(L10n.text("CustomSource.040098fa", "名称 %1$@", appNamePattern)) }
+        if !teamIdentifier.isEmpty { parts.append(L10n.text("CustomSource.c4c319c0", "签名团队")) }
+        return parts.isEmpty ? L10n.text("CustomSource.79456721", "未设置匹配条件") : parts.joined(separator: " · ")
     }
 
     public var isIdentityComplete: Bool {
@@ -142,10 +142,10 @@ public enum CustomSourceError: Error, LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .missingIdentity: "至少需要填写应用标识符、应用名称、签名团队或安装路径之一。"
-        case .invalidURL: "请填写完整的 http(s) 地址。"
-        case .invalidPattern: "正则表达式无法编译，请检查括号与转义。"
-        case .invalidKeyPath: "JSON 路径为空或包含非法字符。"
+        case .missingIdentity: L10n.text("CustomSource.1fca2ad5", "至少需要填写应用标识符、应用名称、签名团队或安装路径之一。")
+        case .invalidURL: L10n.text("CustomSource.27b99bfb", "请填写完整的 http(s) 地址。")
+        case .invalidPattern: L10n.text("CustomSource.487ae0f2", "正则表达式无法编译，请检查括号与转义。")
+        case .invalidKeyPath: L10n.text("CustomSource.a8f559da", "JSON 路径为空或包含非法字符。")
         }
     }
 }

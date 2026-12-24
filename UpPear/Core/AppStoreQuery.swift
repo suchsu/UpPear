@@ -12,12 +12,12 @@ public struct AppStoreQueryIssue: Codable, Sendable {
 
     public var title: String {
         switch kind {
-        case .rateLimited, .serviceUnavailable: "服务繁忙"
-        case .network: "连接失败"
-        case .invalidResponse: "数据异常"
-        case .noMatch: "商品不可用"
-        case .identityMismatch, .platformUnknown: "版本信息不足"
-        case .compatibilityUnknown: "安装权限待确认"
+        case .rateLimited, .serviceUnavailable: L10n.text("AppStoreQuery.baa895b8", "服务繁忙")
+        case .network: L10n.text("AppStoreQuery.89c4766a", "连接失败")
+        case .invalidResponse: L10n.text("AppStoreQuery.164e1b30", "数据异常")
+        case .noMatch: L10n.text("AppStoreQuery.70744938", "商品不可用")
+        case .identityMismatch, .platformUnknown: L10n.text("AppStoreQuery.1e7a474b", "版本信息不足")
+        case .compatibilityUnknown: L10n.text("AppStoreQuery.4b91a94f", "安装权限待确认")
         }
     }
 }
@@ -39,9 +39,9 @@ struct AppStoreRequestError: Error, LocalizedError {
     var retryAt: Date?
     var message: String?
     var errorDescription: String? {
-        if status == 429 { return "商店服务繁忙，请稍后重试。" }
-        if status == 404 { return "未取得商店信息。" }
-        return message ?? "商店查询失败，请重试。"
+        if status == 429 { return L10n.text("AppStoreQuery.30677f84", "商店服务繁忙，请稍后重试。") }
+        if status == 404 { return L10n.text("AppStoreQuery.5d4d0574", "未取得商店信息。") }
+        return message ?? L10n.text("AppStoreQuery.7e192d4a", "商店查询失败，请重试。")
     }
 }
 

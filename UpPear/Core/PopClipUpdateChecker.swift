@@ -6,7 +6,7 @@ enum PopClipCompatibility: Equatable, Sendable {
     case compatible, incompatible(String), unknown(String)
     var message: String {
         switch self {
-        case .compatible: "兼容当前 PopClip 和 macOS"
+        case .compatible: L10n.text("PopClipUpdateChecker.fae438bb", "兼容当前 PopClip 和 macOS")
         case .incompatible(let reason), .unknown(let reason): reason
         }
     }
@@ -17,16 +17,16 @@ enum PopClipCompatibilityChecker {
                       systemVersion: String) -> PopClipCompatibility {
         if let minimumBuild {
             guard let build = host.appBuildNumber.flatMap(Int.init), build > 0 else {
-                return .unknown("无法读取当前 PopClip 构建号，暂不能确认兼容性。")
+                return .unknown(L10n.text("PopClipUpdateChecker.204f1fbd", "无法读取当前 PopClip 构建号，暂不能确认兼容性。"))
             }
-            if build < minimumBuild { return .incompatible("需要 PopClip 构建 \(minimumBuild) 或更新，当前构建为 \(build)。") }
+            if build < minimumBuild { return .incompatible(L10n.text("PopClipUpdateChecker.db9df376", "需要 PopClip 构建 %1$@ 或更新，当前构建为 %2$@。", minimumBuild, build)) }
         }
         if let minimumMacOS {
             guard PopClipConfigMetadata.validOSVersion(minimumMacOS), PopClipConfigMetadata.validOSVersion(systemVersion) else {
-                return .unknown("无法确认 macOS 版本要求。")
+                return .unknown(L10n.text("PopClipUpdateChecker.77eca02b", "无法确认 macOS 版本要求。"))
             }
             if numericCompare(systemVersion, minimumMacOS) == .orderedAscending {
-                return .incompatible("需要 macOS \(minimumMacOS) 或更新。")
+                return .incompatible(L10n.text("PopClipUpdateChecker.8d0a8a82", "需要 macOS %1$@ 或更新。", minimumMacOS))
             }
         }
         return .compatible
@@ -73,7 +73,7 @@ enum PopClipUpdateChecker {
         return await checkInBatches(inventory.extensions) { local in
             var result = baseRecord(local, host: host)
             if ignoredIDs.contains(local.id) {
-                result.state = .skipped; result.detail = "已忽略此扩展；不影响 PopClip 主程序或其他扩展的检查。"
+                result.state = .skipped; result.detail = L10n.text("PopClipUpdateChecker.64944f97", "已忽略此扩展；不影响 PopClip 主程序或其他扩展的检查。")
             } else if let issue = local.issue {
                 result.state = .failed; result.detail = issue
             } else if let identifier = local.identifier {
@@ -88,7 +88,7 @@ enum PopClipUpdateChecker {
                         entry = PopClipDirectoryEntry(identifier: identifier, shortcode: shortcode, name: local.name)
                     } else {
                         result.state = directory == nil ? .failed : .unsupported
-                        result.detail = directory == nil ? "官方目录暂不可用，无法匹配此扩展。" : "官方目录未收录此标识符；保留为自定义或未收录扩展。"
+                        result.detail = directory == nil ? L10n.text("PopClipUpdateChecker.8d7f2983", "官方目录暂不可用，无法匹配此扩展。") : L10n.text("PopClipUpdateChecker.56dd0afd", "官方目录未收录此标识符；保留为自定义或未收录扩展。")
                         await progress(local.name)
                         return result
                     }
@@ -116,13 +116,13 @@ enum PopClipUpdateChecker {
                                 if compatibility == .compatible {
                                     result.state = .updateAvailable
                                     result.availableVersion = previous.version
-                                    result.detail = "最新版 \(page.release.version) 不兼容当前环境；已核实历史版本 \(previous.version) 可以更新。由 PopClip 确认安装。"
+                                    result.detail = L10n.text("PopClipUpdateChecker.d346067f", "最新版 %1$@ 不兼容当前环境；已核实历史版本 %2$@ 可以更新。由 PopClip 确认安装。", page.release.version, previous.version)
                                     result.popClip?.compatibleVersion = previous.version
                                     result.popClip?.downloadURL = previous.download
                                     result.popClip?.minimumHostBuild = archived.config.minimumBuild
                                     result.popClip?.minimumHostVersion = nil
                                     result.popClip?.minimumMacOS = archived.config.minimumMacOS
-                                    result.popClip?.compatibility = "版本 \(previous.version) 兼容；最新版 \(page.release.version) 不兼容。"
+                                    result.popClip?.compatibility = L10n.text("PopClipUpdateChecker.85ca78c5", "版本 %1$@ 兼容；最新版 %2$@ 不兼容。", previous.version, page.release.version)
                                     result.releaseNotes = nil
                                     result.releaseDate = nil
                                     verified = true
@@ -130,16 +130,16 @@ enum PopClipUpdateChecker {
                                 }
                             } catch { continue }
                         }
-                        if !verified { result.detail += " 未找到已核实的兼容更新，可查看官方历史版本。" }
+                        if !verified { result.detail += L10n.text("PopClipUpdateChecker.48baa363", " 未找到已核实的兼容更新，可查看官方历史版本。") }
                     }
                 } catch {
                     if let directory, !directory.entries.contains(where: { $0.identifier == identifier }),
                        let error = error as? CheckError, case .httpStatus(404) = error {
                         result.state = .unsupported
-                        result.detail = "官方目录已不再收录此扩展，旧详情页也已移除；无法自动确认更新。"
+                        result.detail = L10n.text("PopClipUpdateChecker.6b72fd57", "官方目录已不再收录此扩展，旧详情页也已移除；无法自动确认更新。")
                     } else {
                         result.state = .failed
-                        result.detail = "官方扩展信息暂不可用：\(error.localizedDescription) 请稍后重新检查。"
+                        result.detail = L10n.text("PopClipUpdateChecker.0bd0c9e2", "官方扩展信息暂不可用：%1$@ 请稍后重新检查。", error.localizedDescription)
                     }
                 }
             }
@@ -150,7 +150,7 @@ enum PopClipUpdateChecker {
 
     static func baseRecord(_ local: InstalledPopClipExtension, host: AppInfo) -> UpdateRecord {
         var result = UpdateRecord(app: nil, source: .popClip, state: .unsupported,
-            detail: "自定义扩展或 Snippet 缺少可匹配的唯一标识符，无法确认官方更新。",
+            detail: L10n.text("PopClipUpdateChecker.53e86bfa", "自定义扩展或 Snippet 缺少可匹配的唯一标识符，无法确认官方更新。"),
             id: local.id, name: "PopClip · \(local.name)", installedVersion: local.version ?? "")
         result.popClip = PopClipUpdateInfo(identifier: local.identifier, packageURL: local.path, host: host)
         return result
@@ -178,26 +178,26 @@ enum PopClipUpdateChecker {
         result.popClip?.isStale = resources.contains(where: \.isStale)
         guard !resources.contains(where: \.isStale) else {
             result.state = .failed
-            result.detail = "官网暂不可用，保留上次版本信息与数据时间；重新核实前不计为可用更新。"
+            result.detail = L10n.text("PopClipUpdateChecker.ad827a0b", "官网暂不可用，保留上次版本信息与数据时间；重新核实前不计为可用更新。")
             return result
         }
         let relation = PopClipVersionResolver.compare(installed: local.version, available: release.version)
         if relation == .orderedDescending {
-            result.state = .current; result.detail = "已安装发布版本高于官方目录版本，不提供降级。"
+            result.state = .current; result.detail = L10n.text("PopClipUpdateChecker.a32ecb41", "已安装发布版本高于官方目录版本，不提供降级。")
         } else if case .incompatible(let reason) = compatibility {
-            result.state = .incompatible; result.detail = "官方版本 \(release.version) 不适用于当前环境。\(reason)"
+            result.state = .incompatible; result.detail = L10n.text("PopClipUpdateChecker.5d7b3913", "官方版本 %1$@ 不适用于当前环境。%2$@", release.version, reason)
         } else if case .unknown(let reason) = compatibility {
             result.state = .unverified; result.detail = reason
         } else if relation == nil {
             result.state = .unverified
-            result.detail = "本地没有可比较的官方发布版本。已匹配官方标识符，但不能确定更新关系。"
+            result.detail = L10n.text("PopClipUpdateChecker.02b69c5c", "本地没有可比较的官方发布版本。已匹配官方标识符，但不能确定更新关系。")
         } else if relation == .orderedAscending {
             result.state = .updateAvailable
-            result.detail = "官方已发布兼容更新。下载扩展包后打开，由 PopClip 确认安装，再重新检查。"
+            result.detail = L10n.text("PopClipUpdateChecker.04813ef2", "官方已发布兼容更新。下载扩展包后打开，由 PopClip 确认安装，再重新检查。")
             result.popClip?.compatibleVersion = release.version
             result.popClip?.downloadURL = release.download
         } else {
-            result.state = .current; result.detail = "本地发布版本与官方目录一致。"
+            result.state = .current; result.detail = L10n.text("PopClipUpdateChecker.a949743f", "本地发布版本与官方目录一致。")
         }
         return result
     }

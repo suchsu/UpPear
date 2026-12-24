@@ -21,10 +21,10 @@ enum AppStoreUpdateChecker {
     static func check(app: AppInfo, primaryRegion: String, client: any HTTPClient = AppStoreHTTPClient.shared,
         refresh: Bool = false) async -> UpdateRecord {
         guard app.isAppStore else {
-            return UpdateRecord(app: app, source: .appStore, state: .unsupported, detail: "未检测到 App Store 安装收据。")
+            return UpdateRecord(app: app, source: .appStore, state: .unsupported, detail: L10n.text("AppStoreUpdateChecker.0c59ef4b", "未检测到 App Store 安装收据。"))
         }
         let platform = AppStoreInstallation.platform(app)
-        var record = UpdateRecord(app: app, source: .appStore, state: .failed, detail: "商店查询失败，请重试。")
+        var record = UpdateRecord(app: app, source: .appStore, state: .failed, detail: L10n.text("AppStoreUpdateChecker.7e192d4a", "商店查询失败，请重试。"))
         record.appStoreQuery = .init(platform: platform, checkedAt: Date(), isCached: false)
         var stage = AppStoreQueryIssue.Stage.catalog
         do {
@@ -39,7 +39,7 @@ enum AppStoreUpdateChecker {
                 source: info.source, sourceURL: info.sourceURL, isCached: info.isCached)
             record.state = available > installed ? .updateAvailable : .current; record.detail = ""
             if let minimum = info.minimumMacOS, requiresNewerMacOS(minimum) {
-                record.state = .incompatible; record.detail = "需要 macOS \(minimum) 或更高版本。"; return record
+                record.state = .incompatible; record.detail = L10n.text("AppStoreUpdateChecker.69f48b23", "需要 macOS %1$@ 或更高版本。", minimum); return record
             }
             if platform == .iOSOnMac, record.state == .updateAvailable || info.pageAvailability == .unavailable {
                 stage = .macAvailability
@@ -54,29 +54,29 @@ enum AppStoreUpdateChecker {
                 record.appStoreMac = availability
                 switch availability.status {
                 case .unavailable:
-                    record.state = .incompatible; record.detail = "此应用当前不向 Mac 提供安装。"
+                    record.state = .incompatible; record.detail = L10n.text("AppStoreUpdateChecker.e0f76633", "此应用当前不向 Mac 提供安装。")
                 case .unknown:
-                    record.state = .unverified; record.detail = "商店安装权限信息不足。"
+                    record.state = .unverified; record.detail = L10n.text("AppStoreUpdateChecker.a86d431c", "商店安装权限信息不足。")
                     record.appStoreQuery?.issue = .init(kind: .compatibilityUnknown, stage: stage)
                 case .available:
                     if let minimum = availability.minimumMacOS, requiresNewerMacOS(minimum) {
-                        record.state = .incompatible; record.detail = "需要 macOS \(minimum) 或更高版本。"
+                        record.state = .incompatible; record.detail = L10n.text("AppStoreUpdateChecker.69f48b23", "需要 macOS %1$@ 或更高版本。", minimum)
                     }
                 }
             }
         } catch let error as AppStoreResolutionError {
             record.state = [.identityMismatch, .platformUnknown].contains(error.kind) ? .unverified : .failed
-            record.detail = error.kind == .noMatch ? "所查询的商店均未返回此商品，可能已下架或存在地区限制。" : "商店商品或平台信息不足。"
+            record.detail = error.kind == .noMatch ? L10n.text("AppStoreUpdateChecker.9876af54", "所查询的商店均未返回此商品，可能已下架或存在地区限制。") : L10n.text("AppStoreUpdateChecker.68387d15", "商店商品或平台信息不足。")
             record.appStoreQuery?.issue = .init(kind: error.kind, stage: stage)
         } catch {
             record.state = .failed
             let issue = AppStoreResource.issue(error, stage: stage)
             record.appStoreQuery?.issue = issue
             switch issue.kind {
-            case .rateLimited: record.detail = "商店服务繁忙，请稍后重试。"
-            case .serviceUnavailable: record.detail = "商店服务暂时不可用，请稍后重试。"
-            case .invalidResponse: record.detail = "无法读取商店信息，请重试。"
-            default: record.detail = "无法连接 App Store，请重试。"
+            case .rateLimited: record.detail = L10n.text("AppStoreUpdateChecker.30677f84", "商店服务繁忙，请稍后重试。")
+            case .serviceUnavailable: record.detail = L10n.text("AppStoreUpdateChecker.c2d6466f", "商店服务暂时不可用，请稍后重试。")
+            case .invalidResponse: record.detail = L10n.text("AppStoreUpdateChecker.9a4ea2be", "无法读取商店信息，请重试。")
+            default: record.detail = L10n.text("AppStoreUpdateChecker.96e3e186", "无法连接 App Store，请重试。")
             }
         }
         return record

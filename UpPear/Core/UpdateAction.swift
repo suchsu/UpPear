@@ -14,15 +14,15 @@ public enum UpdateAction: Sendable {
 
     public var title: String {
         switch self {
-        case .appStore: "打开 App Store"
-        case .openApplication: "打开应用"
-        case .sparkleInstall, .brewUpgrade: "更新"
-        case .microsoftAutoUpdate: "打开 Microsoft AutoUpdate"
-        case .extensionDownload: "下载兼容扩展"
-        case .officialPage: "查看官方详情"
-        case .customEntry: "打开官方更新入口"
-        case .steam: "打开 Steam"
-        case .manual: "手动检查"
+        case .appStore: L10n.text("UpdateAction.803b4191", "打开 App Store")
+        case .openApplication: L10n.text("UpdateAction.8924b903", "打开应用")
+        case .sparkleInstall, .brewUpgrade: L10n.text("UpdateAction.3055a035", "更新")
+        case .microsoftAutoUpdate: L10n.text("UpdateAction.991bb0c6", "打开 Microsoft AutoUpdate")
+        case .extensionDownload: L10n.text("UpdateAction.c1969065", "下载兼容扩展")
+        case .officialPage: L10n.text("UpdateAction.f71cdf18", "查看官方详情")
+        case .customEntry: L10n.text("UpdateAction.db3a8663", "打开官方更新入口")
+        case .steam: L10n.text("UpdateAction.667992b3", "打开 Steam")
+        case .manual: L10n.text("UpdateAction.e0079d56", "手动检查")
         }
     }
 }

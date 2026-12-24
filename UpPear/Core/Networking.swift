@@ -44,10 +44,10 @@ enum CheckError: Error, LocalizedError {
     case invalidResponse, noMetadata, httpStatus(Int), timedOut
     var errorDescription: String? {
         switch self {
-        case .invalidResponse: "更新源返回了无法读取的数据。"
-        case .noMetadata: "更新源没有可比较的版本信息。"
-        case .httpStatus(let code): "更新源返回 HTTP \(code)。"
-        case .timedOut: "检查超时，请稍后重试。"
+        case .invalidResponse: L10n.text("Networking.92aa8c12", "更新源返回了无法读取的数据。")
+        case .noMetadata: L10n.text("Networking.19b70363", "更新源没有可比较的版本信息。")
+        case .httpStatus(let code): L10n.text("Networking.206ca86e", "更新源返回 HTTP %1$@。", code)
+        case .timedOut: L10n.text("Networking.742494e8", "检查超时，请稍后重试。")
         }
     }
 }

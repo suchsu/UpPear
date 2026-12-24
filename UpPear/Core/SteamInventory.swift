@@ -33,7 +33,7 @@ struct SteamInventory: Sendable {
         for client in clients {
             owned.insert(client.id)
             var record = UpdateRecord(app: client, source: .steam, state: .managed,
-                detail: "Steam 客户端由自身更新器管理。打开 Steam 检查客户端及下载队列；没有将本地版本当作已是最新版。")
+                detail: L10n.text("SteamInventory.34059cf1", "Steam 客户端由自身更新器管理。打开 Steam 检查客户端及下载队列；没有将本地版本当作已是最新版。"))
             record.steam = SteamUpdateInfo(installationConfirmed: true, launchers: [client.path])
             records.append(record)
         }
@@ -53,7 +53,7 @@ struct SteamInventory: Sendable {
                     let path = (entry as? [String: Any])?["path"] as? String ?? entry as? String
                     if let path, path.hasPrefix("/"), !path.contains("\0") { libraries.append(URL(fileURLWithPath: path)) }
                 }
-            } catch { warnings.append("Steam 库目录无法读取：\(error.localizedDescription)") }
+            } catch { warnings.append(L10n.text("SteamInventory.30ea9e52", "Steam 库目录无法读取：%1$@", error.localizedDescription)) }
         }
         var games: [String: UpdateRecord] = [:]
         for library in Set(libraries.map { $0.resolvingSymlinksInPath().standardizedFileURL }) {
@@ -91,9 +91,9 @@ struct SteamInventory: Sendable {
                         }
                         let shortcuts = launchers[id] ?? []
                         var record = UpdateRecord(app: shortcuts.first, source: .steam, state: .unverified,
-                            detail: exists ? "尚未检查。"
-                                : "存在 Steam 清单，但未找到游戏安装目录，安装尚未确认。请在 Steam 中核实。",
-                            id: "steam:" + id, name: name, installedVersion: build.map { "build " + $0 } ?? "未知构建")
+                            detail: exists ? L10n.text("SteamInventory.8c2fcb2b", "尚未检查。")
+                                : L10n.text("SteamInventory.268c5138", "存在 Steam 清单，但未找到游戏安装目录，安装尚未确认。请在 Steam 中核实。"),
+                            id: "steam:" + id, name: name, installedVersion: build.map { "build " + $0 } ?? L10n.text("SteamInventory.1cb68f57", "未知构建"))
                         record.steam = SteamUpdateInfo(appID: id, buildID: build, branch: branch(user),
                             installationConfirmed: exists, libraryURL: library,
                             manifestModifiedAt: try? manifest.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
@@ -103,17 +103,17 @@ struct SteamInventory: Sendable {
                         if let prior = games[id], prior.steam?.installationConfirmed == true, exists {
                             var conflict = prior; conflict.state = .unverified
                             conflict.steam?.ambiguousInstallation = true
-                            conflict.detail = "在多个 Steam 库中发现此游戏的安装清单，请在 Steam 中确认实际安装和分支。"
+                            conflict.detail = L10n.text("SteamInventory.5c81a48d", "在多个 Steam 库中发现此游戏的安装清单，请在 Steam 中确认实际安装和分支。")
                             games[id] = conflict
                         } else if games[id]?.steam?.installationConfirmed != true { games[id] = record }
-                    } catch { warnings.append("无法核实 Steam 清单 \(manifest.lastPathComponent)：\(error.localizedDescription)") }
+                    } catch { warnings.append(L10n.text("SteamInventory.caf6a514", "无法核实 Steam 清单 %1$@：%2$@", manifest.lastPathComponent, error.localizedDescription)) }
                 }
-            } catch { warnings.append("Steam 库读取失败：\(error.localizedDescription)") }
+            } catch { warnings.append(L10n.text("SteamInventory.103a01c5", "Steam 库读取失败：%1$@", error.localizedDescription)) }
         }
         for (id, shortcuts) in launchers where games[id] == nil {
             var record = UpdateRecord(app: shortcuts.first, source: .steam, state: .unverified,
-                detail: "仅发现 Steam 启动入口，没有可核实的安装清单和目录；未计为已安装或最新版。",
-                id: "steam:" + id, name: shortcuts.first?.appName, installedVersion: "未确认安装")
+                detail: L10n.text("SteamInventory.c897a992", "仅发现 Steam 启动入口，没有可核实的安装清单和目录；未计为已安装或最新版。"),
+                id: "steam:" + id, name: shortcuts.first?.appName, installedVersion: L10n.text("SteamInventory.dd5b6aeb", "未确认安装"))
             record.steam = SteamUpdateInfo(appID: id, installationConfirmed: false, launchers: shortcuts.map(\.path))
             games[id] = record
         }

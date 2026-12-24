@@ -8,23 +8,23 @@ enum SourceDiscovery {
         if let configuration = try? ElectronConfiguration.read(app: app) {
             if let repository = configuration.repository {
                 let binding = GitHubSourceBinding(app: app, repository: repository,
-                    evidence: "应用内标准 app-update 配置", manuallySelected: false)
-                var record = UpdateRecord(app: app, source: .github, state: .unverified, detail: "尚未检查。")
-                record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: "应用内配置")
+                    evidence: L10n.text("SourceDiscovery.3fec0fe5", "应用内标准 app-update 配置"), manuallySelected: false)
+                var record = UpdateRecord(app: app, source: .github, state: .unverified, detail: L10n.text("SourceDiscovery.8c2fcb2b", "尚未检查。"))
+                record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: L10n.text("SourceDiscovery.e075ee7e", "应用内配置"))
                 return record
             }
-            return UpdateRecord(app: app, source: .electron, state: .unverified, detail: "尚未检查。")
+            return UpdateRecord(app: app, source: .electron, state: .unverified, detail: L10n.text("SourceDiscovery.8c2fcb2b", "尚未检查。"))
         }
         let sources = candidates(for: app).filter(\.isExplicitUpdateSource)
         if sources.count == 1, let source = sources.first {
             var binding = GitHubSourceBinding(app: app, repository: source.repository,
                 evidence: source.evidence, manuallySelected: false)
             binding.assetPattern = source.assetPattern ?? ""
-            var record = UpdateRecord(app: app, source: .github, state: .unverified, detail: "尚未检查。")
-            record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: "应用内配置")
+            var record = UpdateRecord(app: app, source: .github, state: .unverified, detail: L10n.text("SourceDiscovery.8c2fcb2b", "尚未检查。"))
+            record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: L10n.text("SourceDiscovery.e075ee7e", "应用内配置"))
             return record
         }
-        return UpdateRecord(app: app, source: .unsupported, state: .unsupported, detail: "尚未指定更新来源。")
+        return UpdateRecord(app: app, source: .unsupported, state: .unsupported, detail: L10n.text("SourceDiscovery.8f69f8ac", "尚未指定更新来源。"))
     }
     static func identify(_ input: AppInfo) -> AppInfo {
         var app = input
@@ -45,7 +45,7 @@ enum SourceDiscovery {
 
     static func candidates(for app: AppInfo) -> [SourceCandidate] {
         if let config = try? ElectronConfiguration.read(app: app), let repo = config.repository {
-            return [SourceCandidate(repository: repo, evidence: "应用内标准 app-update 配置", isExplicitUpdateSource: true)]
+            return [SourceCandidate(repository: repo, evidence: L10n.text("SourceDiscovery.3fec0fe5", "应用内标准 app-update 配置"), isExplicitUpdateSource: true)]
         }
         var candidates: [SourceCandidate] = []
         func append(_ text: String, evidence: String, explicit: Bool) {
@@ -58,7 +58,7 @@ enum SourceDiscovery {
         let plist = app.bundlePath.appendingPathComponent("Contents/Info.plist")
         if let data = try? Data(contentsOf: plist), let info = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
             for key in ["ReleasePage", "GitHubRepository", "RepositoryURL", "Homepage", "SUReleaseNotesURL"] {
-                if let value = info[key] as? String { append(value, evidence: "应用元数据 \(key)", explicit: key == "ReleasePage") }
+                if let value = info[key] as? String { append(value, evidence: L10n.text("SourceDiscovery.2b9c73f8", "应用元数据 %1$@", key), explicit: key == "ReleasePage") }
             }
         }
         let resources = app.bundlePath.appendingPathComponent("Contents/Resources")
@@ -74,12 +74,12 @@ enum SourceDiscovery {
                     pattern = url.lastPathComponent.replacingOccurrences(of: tag, with: "*")
                 }
             }
-            candidates.append(SourceCandidate(repository: repo, evidence: "应用内 SupportPath.plist 的 ReleasePage 与发行产物系列", isExplicitUpdateSource: true, assetPattern: pattern))
+            candidates.append(SourceCandidate(repository: repo, evidence: L10n.text("SourceDiscovery.21d5ab11", "应用内 SupportPath.plist 的 ReleasePage 与发行产物系列"), isExplicitUpdateSource: true, assetPattern: pattern))
         }
         for relative in ["Credits.rtf", "Credits.html", "en.lproj/Credits.rtf", "SupportPath"] {
             let url = resources.appendingPathComponent(relative)
             if let data = try? Data(contentsOf: url), data.count < 200_000, let text = String(data: data, encoding: .utf8) {
-                append(text, evidence: "应用内 \(relative) 项目链接（需选择确认）", explicit: false)
+                append(text, evidence: L10n.text("SourceDiscovery.32b038d4", "应用内 %1$@ 项目链接（需选择确认）", relative), explicit: false)
             }
         }
         return Dictionary(grouping: candidates, by: \.id).values.compactMap { values in

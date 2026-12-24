@@ -29,9 +29,9 @@ public enum GitHubReleaseStream: String, Codable, CaseIterable, Sendable {
     case stable, includingPrereleases, prereleasesOnly
     public var title: String {
         switch self {
-        case .stable: "正式版"
-        case .includingPrereleases: "包含预发布"
-        case .prereleasesOnly: "仅预发布"
+        case .stable: L10n.text("SourceBinding.93a48223", "正式版")
+        case .includingPrereleases: L10n.text("SourceBinding.aa9cb464", "包含预发布")
+        case .prereleasesOnly: L10n.text("SourceBinding.72b088db", "仅预发布")
         }
     }
 }
@@ -134,14 +134,14 @@ enum SourceError: Error, LocalizedError {
     case invalidRepository, invalidRule, invalidManifest, unsafeURL, ambiguous, noMatchingRelease, authentication, rateLimited
     var errorDescription: String? {
         switch self {
-        case .invalidRepository: "请输入 GitHub 仓库、Release、tag 或分支的 HTTPS 链接，或 owner/repo。"
-        case .invalidRule: "分支、标签或产物规则无效；版本基线须为可比较的版本。"
-        case .invalidManifest: "更新配置格式不受支持或数据不完整，未据此判断最新状态。"
-        case .unsafeURL: "更新入口不是有效的 HTTPS 地址。"
-        case .ambiguous: "发现多个兼容产物，请指定产物名称规则。"
-        case .noMatchingRelease: "所选发布流没有匹配的发行版；已保留绑定，请修改来源或规则。"
-        case .authentication: "仓库不存在或需要登录；此版本仅检查公开仓库，请核实访问权限。"
-        case .rateLimited: "GitHub 请求限流，稍后重试；本次未确认更新状态。"
+        case .invalidRepository: L10n.text("SourceBinding.e188c9e0", "请输入 GitHub 仓库、Release、tag 或分支的 HTTPS 链接，或 owner/repo。")
+        case .invalidRule: L10n.text("SourceBinding.218e2866", "分支、标签或产物规则无效；版本基线须为可比较的版本。")
+        case .invalidManifest: L10n.text("SourceBinding.69311aca", "更新配置格式不受支持或数据不完整，未据此判断最新状态。")
+        case .unsafeURL: L10n.text("SourceBinding.c64a6da5", "更新入口不是有效的 HTTPS 地址。")
+        case .ambiguous: L10n.text("SourceBinding.4df997c4", "发现多个兼容产物，请指定产物名称规则。")
+        case .noMatchingRelease: L10n.text("SourceBinding.d7005429", "所选发布流没有匹配的发行版；已保留绑定，请修改来源或规则。")
+        case .authentication: L10n.text("SourceBinding.393f5ff1", "仓库不存在或需要登录；此版本仅检查公开仓库，请核实访问权限。")
+        case .rateLimited: L10n.text("SourceBinding.6ef5afe2", "GitHub 请求限流，稍后重试；本次未确认更新状态。")
         }
     }
 }

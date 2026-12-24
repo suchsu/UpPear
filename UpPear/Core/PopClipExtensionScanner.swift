@@ -95,7 +95,10 @@ struct PopClipConfigMetadata: Sendable {
     }
     private static func localized(_ value: Any?) -> String? {
         if let string = value as? String { return string }
-        if let map = value as? [String: String] { return map["zh-Hans"] ?? map["zh_CN"] ?? map["en"] ?? map.values.first }
+        if let map = value as? [String: String] {
+            let keys = Bundle.preferredLocalizations(from: Array(map.keys), forPreferences: [L10n.language, "en", "zh-Hans"])
+            return keys.first.flatMap { map[$0] } ?? map["en"] ?? map.values.first
+        }
         return nil
     }
 
@@ -155,10 +158,10 @@ enum PopClipExtensionScanner {
                     catch {
                         extensions.append(InstalledPopClipExtension(path: path,
                             name: path.deletingPathExtension().lastPathComponent, identifier: nil, version: nil,
-                            shortcode: nil, issue: "扩展元数据无法读取：\(error.localizedDescription)"))
+                            shortcode: nil, issue: L10n.text("PopClipExtensionScanner.44f12249", "扩展元数据无法读取：%1$@", error.localizedDescription)))
                     }
                 }
-            } catch { warnings.append("PopClip 扩展目录无法读取：\(error.localizedDescription)") }
+            } catch { warnings.append(L10n.text("PopClipExtensionScanner.f17e9ce2", "PopClip 扩展目录无法读取：%1$@", error.localizedDescription)) }
         }
         return PopClipInventory(extensions: extensions, warnings: warnings)
     }

@@ -21,19 +21,19 @@ struct UpPearApp: App {
         .defaultSize(width: 1000, height: 700)
         .commands {
             CommandGroup(replacing: .appInfo) {
-                Button("关于 UpPear") { delegate.showAbout() }
+                Button(L10n.text("UpPearApp.081b73e5", "关于 UpPear")) { delegate.showAbout() }
             }
             CommandGroup(after: .appInfo) {
-                Button("检查 UpPear 更新…") { selfUpdater.checkForUpdates() }
+                Button(L10n.text("UpPearApp.959cac51", "检查 UpPear 更新…")) { selfUpdater.checkForUpdates() }
                     .disabled(!selfUpdater.canCheckForUpdates || model.isUpgrading)
             }
             CommandGroup(after: .newItem) {
-                Button("检查软件更新") { model.checkNow() }
+                Button(L10n.text("UpPearApp.e64da2a4", "检查软件更新")) { model.checkNow() }
                     .keyboardShortcut("r", modifiers: .command)
                     .disabled(model.isChecking)
             }
             CommandGroup(replacing: .appTermination) {
-                Button("退出 UpPear") { NSApplication.shared.terminate(nil) }
+                Button(L10n.text("UpPearApp.24180872", "退出 UpPear")) { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q", modifiers: .command).disabled(model.isUpgrading)
             }
         }
@@ -42,7 +42,7 @@ struct UpPearApp: App {
         } label: {
             Label(model.updateCount > 0 ? "\(model.updateCount)" : "UpPear", systemImage: "arrow.up.circle")
                 .accessibilityIdentifier("uppear-status-item")
-                .accessibilityLabel("UpPear，\(model.updateCount) 个可用更新")
+                .accessibilityLabel(L10n.count("UpPearApp.4eba20b5", "UpPear，%lld 个可用更新", model.updateCount))
         }
         Settings { SettingsView(model: model, selfUpdater: selfUpdater) }
     }
@@ -60,14 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.orderFrontStandardAboutPanel(options: [
             .applicationName: "UpPear",
             .applicationVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "",
-            .credits: NSAttributedString(string: """
-                作者：suchsu
-                基于 Pearcleaner 5.4.3 的更新功能
-                原作者：Alin Lupascu / alienator88
-                \(UpPearLicense.summary)
-
-                UpPear 是独立社区衍生项目。
-                """)
+            .credits: NSAttributedString(string: L10n.text("UpPearApp.6f9c0cb1", "作者：suchsu\n基于 Pearcleaner 5.4.3 的更新功能\n原作者：Alin Lupascu / alienator88\n%1$@\n\nUpPear 是独立社区衍生项目。", UpPearLicense.summary))
         ])
     }
 }

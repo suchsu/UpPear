@@ -12,6 +12,8 @@ public struct AppScan: Sendable {
 }
 
 public enum AppScanner {
+    static let weChatBundleID = "com.tencent.xinWeChat"
+
     public static var defaultRoots: [URL] {
         [URL(fileURLWithPath: "/Applications", isDirectory: true),
          FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true)]
@@ -28,7 +30,7 @@ public enum AppScanner {
             if let app = getAppInfo(atPath: path) {
                 if app.bundleIdentifier != "org.uppear.UpPear" { apps.append(SourceDiscovery.identify(app)) }
             } else {
-                warnings.append("无法读取应用信息：\(path.lastPathComponent)")
+                warnings.append(L10n.text("AppScanner.eeab109f", "无法读取应用信息：%1$@", path.lastPathComponent))
                 // A missing Info.plist must not silently remove a known
                 // launcher from the user's software inventory. It has
                 // no trusted source/version and can only be opened.
@@ -39,10 +41,10 @@ public enum AppScanner {
         for root in roots where manager.fileExists(atPath: root.path) {
             guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey],
                     options: [.skipsHiddenFiles], errorHandler: { url, error in
-                        warnings.append("无法读取 \(url.lastPathComponent)：\(error.localizedDescription)")
+                        warnings.append(L10n.text("AppScanner.33d2d650", "无法读取 %1$@：%2$@", url.lastPathComponent, error.localizedDescription))
                         return true
                     }) else {
-                warnings.append("无法读取应用目录：\(root.path)")
+                warnings.append(L10n.text("AppScanner.283c48a9", "无法读取应用目录：%1$@", root.path))
                 continue
             }
             for case let path as URL in enumerator {
@@ -84,10 +86,18 @@ public enum AppScanner {
             return AppInfo(path: path, bundleIdentifier: "", appName: path.deletingPathExtension().lastPathComponent, appVersion: "")
         }
 
-        let appVersion = dict["CFBundleShortVersionString"] as? String ?? ""
+        var appVersion = dict["CFBundleShortVersionString"] as? String ?? ""
         let appBuildNumber = dict["CFBundleVersion"] as? String
         let metadataURL = wrapperURL.appendingPathComponent("iTunesMetadata.plist")
         let isAppStore = checkForAppStore(bundlePath: bundlePath, wrapped: wrapped, metadataURL: metadataURL)
+        // The standalone Mac build shows a fourth release component in About.
+        // CFBundleVersion is a separate build number. Keep the Store's short version.
+        if !wrapped, !isAppStore, bundleIdentifier == weChatBundleID,
+           let full = dict["WeChatBundleVersion"] as? String, full.utf8.count <= 64,
+           let release = full.wholeMatch(of: /([0-9]+\.[0-9]+\.[0-9]+)\.[0-9]+/),
+           release.1 == appVersion {
+            appVersion = full
+        }
         let isSetapp = bundleIdentifier.hasSuffix("-setapp")
         let feedURL = isSetapp ? nil : SparkleFeed.feedURL(information: dict, bundlePath: bundlePath, bundleIdentifier: bundleIdentifier)
         var adamID: UInt64?

@@ -1,12 +1,14 @@
 # UpPear
 
+**简体中文** · [English](README.en.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+
 **在一张清单里管理 Mac 上的软件更新。**
 
 UpPear 是一款原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
 
 **除 Anthropic 在职员工、离职未满一年的前员工及 Anthropic 的所有 AI 产品外，所有人类和 AI 均可免费访问和使用 UpPear。** [查看许可证](LICENSE.md)
 
-[下载稳定版 UpPear 2.1.0（DMG）](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.dmg) · [下载 ZIP](https://github.com/suchsu/UpPear/releases/download/uppear-v2.1.0/UpPear-2.1.0-macOS-universal.zip) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
+[下载稳定版](https://github.com/suchsu/UpPear/releases/latest) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
 
 支持 **macOS 14 或更高版本**。同一个安装包兼容 Apple Silicon 和 Intel Mac。
 
@@ -18,11 +20,17 @@ UpPear 是一款原生 macOS 应用。它把来自 App Store、Homebrew、应用
 
 已安装 UpPear 1.2.0 或更高版本的用户，可从菜单栏选择「检查 UpPear 更新…」。更早版本请手动安装。
 
-## 2.1 新功能
+## 3.0.0 新功能
 
-- 在「设置 → 通用」中可以隐藏窗口底部的上次检查时间。检查进度和结果仍会显示。
-- 打开「查看详情」即可看到构建号和安装路径，也能直接跳过更新、忽略项目或在 Finder 中定位。
-- 在「设置 → Homebrew」查看安装状态。首次打开时，如未安装 Homebrew，可选择在终端交互安装，也可跳过或关闭提醒。安装完成后不会自动接管现有应用。
+界面和文档支持 14 种语言，界面跟随系统语言。切换更新渠道后，分组、目标版本和更新操作立即随之改变。
+
+**Homebrew 记录待同步**
+
+主界面并列显示应用版本、当前平台可用的 Cask 版本和 Homebrew 安装记录。点击「同步记录…」核对版本。只有在你确认应用与 Cask 匹配后，UpPear 才会把旧记录同步到完整的 Cask 版本。例如，AdGuard 显示 2.20.6（2652），要同步的版本是 2.20.6.2652。同步只改记录，不会重装或降级应用。若目标版本已变，需要重新确认。
+
+第三方软件源（tap）也可以同步。UpPear 读取本机软件源中的版本，只支持能核实版本和安装方式的单应用 Cask。确认前请核对来源和完整版本号。UpPear 不会更改 Homebrew 的信任设置。
+
+同步提醒不计入更新数和批量升级。「更多操作」和详情里可以跳过当前 Cask 版本的同步，或忽略此软件的同步提醒。在「忽略与跳过」的「同步提醒」中可恢复。两项设置均不影响正常更新。
 
 ## 选择更新渠道
 
@@ -44,8 +52,6 @@ UpPear 是一款原生 macOS 应用。它把来自 App Store、Homebrew、应用
 Sparkle 安装过程中，应用可能会退出并重新打开，请先保存工作。下载量按实际字节显示，行内百分比按下载、解压和安装阶段估算。批量进度按应用数量计算。
 
 安装期间，可以让其他 Sparkle 应用排队，也可以升级无冲突的 Homebrew 软件包或打开商店和官网。按 ⌘R 请求的刷新会合并到队列结束后的检查中。
-
-Sparkle 安装成功后，UpPear 会为部分由 Homebrew 管理的应用核对安装记录。只有签名、版本、安装位置、归属和关联命令都能确认时，才会通过 Homebrew 更新记录。此功能依赖 Homebrew 的内部接口，暂限于单个应用和直接指向应用内部的命令链接。若 Tap 暂未发布相同版本，UpPear 会在后续检查时重试核对。
 
 ## 手动安装的应用
 
@@ -87,3 +93,5 @@ UpPear 公开源码（source-available），采用 **Apache 2.0 + Commons Clause
 - **Anthropic 的所有 AI 产品**均不得访问或使用 UpPear，包括但不限于 Claude Fable、Claude Opus、Claude Sonnet 和 Claude Haiku。任何人均不得向这些产品提供 UpPear 的源码、二进制文件或文档，也不得让它们操作 UpPear。通过 API 或第三方平台调用时同样适用。
 
 各版本的授权范围以随附的许可证为准。新条款不改变既往版本已授予的许可，也不改变 Pearcleaner、Sparkle 等第三方组件的许可。详见[许可证](LICENSE.md)、[署名声明](NOTICE.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+[提交反馈](https://uppear.suchsu.cn/feedback/)

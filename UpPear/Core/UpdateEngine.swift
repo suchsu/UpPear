@@ -6,7 +6,7 @@ import Foundation
 public enum UpdateEngine {
     public static func scan(options: CheckOptions,
         progress: @escaping @Sendable (ScanProgress) async -> Void = { _ in }) async throws -> ScanSnapshot {
-        await progress(ScanProgress("正在读取已安装应用…"))
+        await progress(ScanProgress(L10n.text("UpdateEngine.4870386b", "正在读取已安装应用…")))
         let roots = AppScanner.defaultRoots + options.appLocations.filter { $0.isEnabled && $0.kind == .directory }.map(\.url)
         let bundles = options.appLocations.filter { $0.isEnabled && $0.kind == .bundle }.map(\.url)
         let scan = await Task.detached(priority: .utility) {
@@ -65,7 +65,7 @@ public enum UpdateEngine {
                 } else if options.githubBindings.contains(where: { $0.installationPath == app.id }) ||
                             GitHubSourceBinding.requiresRelinking(options.githubBindings, app: app) {
                     discoveryErrors.append(UpdateRecord(app: app, source: .github, state: .unverified,
-                        detail: "安装位置或身份已变化，请重新确认 GitHub 来源。"))
+                        detail: L10n.text("UpdateEngine.1030adf0", "安装位置或身份已变化，请重新确认 GitHub 来源。")))
                     continue
                 }
             }
@@ -78,7 +78,7 @@ public enum UpdateEngine {
                     if let repository = config.repository {
                         guard bound[app.id] == nil else { continue }
                         var binding = GitHubSourceBinding(app: app, repository: repository,
-                            evidence: "应用内标准 app-update 配置", manuallySelected: false)
+                            evidence: L10n.text("UpdateEngine.3fec0fe5", "应用内标准 app-update 配置"), manuallySelected: false)
                         binding.tagPrefix = config.tagPrefix
                         if config.channel != "latest" {
                             binding.stream = .includingPrereleases
@@ -99,7 +99,7 @@ public enum UpdateEngine {
                 }
             } catch {
                 discoveryErrors.append(UpdateRecord(app: app, source: .electron, state: .unverified,
-                    detail: "应用内更新配置暂不能解析：\(error.localizedDescription) 可手动指定 GitHub 来源。"))
+                    detail: L10n.text("UpdateEngine.02b4beac", "应用内更新配置暂不能解析：%1$@ 可手动指定 GitHub 来源。", error.localizedDescription)))
             }
         }
         let supportedIDs = existingIDs.union(githubTargets.map { $0.0.id }).union(electronTargets.map { $0.0.id })
@@ -112,18 +112,18 @@ public enum UpdateEngine {
                     package: activePackages.first { $0.id == app.id }, microsoft: microsoftIDs.contains(app.id))
             }
             return UpdateRecord(app: app, source: .unsupported, state: .unsupported,
-                detail: app.isSetapp ? "由 Setapp 管理。" : "尚未指定更新来源。")
+                detail: app.isSetapp ? L10n.text("UpdateEngine.1feb93bc", "由 Setapp 管理。") : L10n.text("UpdateEngine.8f69f8ac", "尚未指定更新来源。"))
         }
         records += discoveryErrors
         let steamRecords = steam.records.map { original in
             var record = original
             if options.ignoredIDs.contains(record.id) || record.steam?.launchers.contains(where: { options.ignoredIDs.contains($0.standardizedFileURL.path) }) == true {
-                record.state = .skipped; record.detail = "已从自动检查中忽略，可在详情中恢复。"
+                record.state = .skipped; record.detail = L10n.text("UpdateEngine.6a3ed17e", "已从自动检查中忽略，可在详情中恢复。")
             }
             return record
         }
         records += activePackages.filter { options.ignoredIDs.contains($0.id) && $0.app == nil }.map { package in
-            UpdateRecord(app: nil, source: package.source, state: .skipped, detail: "已从自动检查中忽略。",
+            UpdateRecord(app: nil, source: package.source, state: .skipped, detail: L10n.text("UpdateEngine.a431f049", "已从自动检查中忽略。"),
                 id: package.id, name: package.name, installedVersion: package.version,
                 packageName: package.name, brewExecutable: package.brewExecutable, isPinned: package.isPinned)
         }
@@ -131,7 +131,7 @@ public enum UpdateEngine {
             + githubTargets.count + electronTargets.count + customTargets.count + vendorTargets.count
             + steamRecords.filter(SteamUpdateChecker.isCheckable).count
         let counter = ProgressCounter(total: total, progress: progress)
-        await progress(ScanProgress("正在查询更新源…", total: total))
+        await progress(ScanProgress(L10n.text("UpdateEngine.92f078da", "正在查询更新源…"), total: total))
         async let storeResults = AppStoreUpdateChecker.checkAll(apps: masApps, primaryRegion: options.primaryRegion) { name in
             await counter.didCheck(name)
         }
@@ -182,14 +182,16 @@ public enum UpdateEngine {
         try Task.checkCancellation()
         records += checked.0 + checked.1 + checked.2 + checked.3 + checked.4 + checked.5 + checked.6 + checked.7 + checked.8
         records += checked.9
-        await progress(ScanProgress(options.matchManualCasks ? "正在核对应用归属和 Homebrew Cask 目录…" : "正在核对应用归属…"))
+        await progress(ScanProgress(options.matchManualCasks ? L10n.text("UpdateEngine.fc804410", "正在核对应用归属和 Homebrew Cask 目录…") : L10n.text("UpdateEngine.543524ae", "正在核对应用归属…")))
         let fallback = await resolveFallback(records: merge(records: records, defaultRules: defaultRules), apps: allApps, cache: options.catalogCache,
                                              matchManualCasks: options.matchManualCasks)
         try Task.checkCancellation()
         let merged = fallback.records.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let locationWarnings = AppLocationPolicy.warnings(for: options.appLocations)
-        return ScanSnapshot(records: merged,
-            warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings + locationWarnings + fallback.warnings)
+        var snapshot = ScanSnapshot(records: merged,
+            warnings: scan.warnings + inventory.warnings + extensions.warnings + steam.warnings + locationWarnings)
+        snapshot.replaceCatalogWarnings(fallback.warnings)
+        return snapshot
     }
 
     /// All explicit providers (including failed/ignored checks and Steam)
@@ -228,7 +230,7 @@ public enum UpdateEngine {
         } else if app.feedURL != nil { record = UpdateRecord(app: app, source: .sparkle, state: .skipped, detail: "") }
         else if let binding {
             record = UpdateRecord(app: app, source: .github, state: .skipped, detail: "")
-            record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: "用户指定")
+            record.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(), identityNote: L10n.text("UpdateEngine.7298ce77", "用户指定"))
         } else { record = SourceDiscovery.pendingRecord(for: app); record.state = .skipped }
         return record
     }
@@ -237,6 +239,11 @@ public enum UpdateEngine {
         let groups = Dictionary(grouping: records, by: \.id)
         return groups.values.compactMap { values in
             guard var chosen = preferredRecord(in: values, defaultRules: defaultRules) else { return nil }
+            let casks = values.compactMap(\.caskRecord)
+            if var inventory = casks.first(where: { $0.status != .current }) ?? casks.first {
+                if casks.count > 1 && inventory.status != .current { inventory.status = .ownership }
+                chosen.caskRecord = inventory
+            }
             guard values.count > 1, chosen.canConfigureChannel else { return chosen }
             chosen.channelCandidates = values
             return chosen.choosing(channel: chosen.channelID)
@@ -281,6 +288,6 @@ private actor ProgressCounter {
     }
     func didCheck(_ name: String) async {
         completed += 1
-        await progress(ScanProgress("已检查 \(name)", completed: completed, total: total))
+        await progress(ScanProgress(L10n.text("UpdateEngine.d5ed70ef", "已检查 %1$@", name), completed: completed, total: total))
     }
 }

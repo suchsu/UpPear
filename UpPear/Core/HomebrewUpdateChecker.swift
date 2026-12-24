@@ -20,6 +20,17 @@ struct InstalledPackage: Sendable {
     let brewExecutable: URL
     var id: String { app?.id ?? "brew:\(brewExecutable.path):\(isCask ? "cask" : "formula"):\(name)" }
     var source: UpdateSource { isCask ? .homebrewCask : .homebrewFormula }
+    var isCustomTap: Bool { tap.map { $0 != "homebrew/core" && $0 != "homebrew/cask" } ?? false }
+
+    // The official WeChat Cask uses release,CFBundleVersion. Comma suffixes
+    // in other Casks can be dates or opaque download identifiers.
+    func weChatBuild(forInstalledRelease value: String) -> String? {
+        guard isCask, tap == "homebrew/cask", name == "wechat", let app,
+              app.bundleIdentifier == AppScanner.weChatBundleID, value.utf8.count <= 128,
+              let parts = value.wholeMatch(of: /([0-9]+(?:\.[0-9]+){3}),([0-9]+)/),
+              parts.1 == app.appVersion else { return nil }
+        return String(parts.2)
+    }
 }
 
 struct BrewInventory: Sendable {
@@ -39,7 +50,7 @@ enum HomebrewUpdateChecker {
 
     static func loadInstalledPackages(apps: [AppInfo], includeFormulae: Bool,
                                       brewExecutable: URL? = executable) -> BrewInventory {
-        guard let brewExecutable else { return BrewInventory(packages: [], warnings: ["未安装 Homebrew；其他更新源仍可检查。"]) }
+        guard let brewExecutable else { return BrewInventory(packages: [], warnings: [L10n.text("HomebrewUpdateChecker.87a3ff9f", "未安装 Homebrew；其他更新源仍可检查。")]) }
         let prefix = brewExecutable.deletingLastPathComponent().deletingLastPathComponent()
         var packages: [InstalledPackage] = []
         var warnings: [String] = []
@@ -57,13 +68,13 @@ enum HomebrewUpdateChecker {
                     guard let latestVersion = versions.max(by: {
                         isCask ? CaskVersion($0) < CaskVersion($1) : PkgVersion($0) < PkgVersion($1)
                     }) else {
-                        warnings.append("无法读取 Homebrew 安装记录：\(name)")
+                        warnings.append(L10n.text("HomebrewUpdateChecker.f71c4294", "无法读取 Homebrew 安装记录：%1$@", name))
                         continue
                     }
                     let receiptURL = isCask ? metadata.appendingPathComponent("INSTALL_RECEIPT.json")
                         : directory.appendingPathComponent("\(latestVersion)/INSTALL_RECEIPT.json")
                     guard let receipt = jsonDictionary(at: receiptURL) else {
-                        warnings.append("Homebrew 安装收据缺失：\(name)")
+                        warnings.append(L10n.text("HomebrewUpdateChecker.87287f00", "Homebrew 安装收据缺失：%1$@", name))
                         continue
                     }
                     let source = receipt["source"] as? [String: Any]
@@ -83,7 +94,7 @@ enum HomebrewUpdateChecker {
                             tapRbPath: source?["path"] as? String, app: app, brewExecutable: brewExecutable))
                     }
                 }
-            } catch { warnings.append("无法读取 Homebrew \(room.lastPathComponent)：\(error.localizedDescription)") }
+            } catch { warnings.append(L10n.text("HomebrewUpdateChecker.e7a64bec", "无法读取 Homebrew %1$@：%2$@", room.lastPathComponent, error.localizedDescription)) }
         }
         return BrewInventory(packages: packages, warnings: warnings)
     }
@@ -128,28 +139,30 @@ enum HomebrewUpdateChecker {
     static func check(package: InstalledPackage, client: any HTTPClient = NetworkClient(),
                       platformTag: String? = nil) async -> UpdateRecord {
         let installedVersion = actualVersion(package: package)
-        func record(_ state: CheckState, _ detail: String, available: String? = nil, homepage: URL? = nil) -> UpdateRecord {
-            UpdateRecord(app: package.app, source: package.source, state: state, detail: detail,
+        func record(_ state: CheckState, _ detail: String, available: String? = nil, homepage: URL? = nil,
+                    api: [String: Any]? = nil) -> UpdateRecord {
+            var result = UpdateRecord(app: package.app, source: package.source, state: state, detail: detail,
                 id: package.id, name: package.displayName ?? package.name, installedVersion: installedVersion,
                 availableVersion: available, isPreRelease: package.isCask && available.map { CaskVersion($0).isPrerelease } == true,
                 packageName: package.name, brewExecutable: package.brewExecutable,
                 isPinned: package.isPinned, homepage: homepage)
+            result.caskRecord = CaskRecord.inspect(package, available: available, api: api)
+            return result
         }
         if package.version == "latest" {
-            return record(.unsupported, "此 Cask 使用 latest，无法仅凭 Homebrew 版本号确认更新。")
+            return record(.unsupported, L10n.text("HomebrewUpdateChecker.2678fdac", "此 Cask 使用 latest，无法仅凭 Homebrew 版本号确认更新。"))
         }
         do {
-            let isCustomTap = package.tap.map { $0 != "homebrew/core" && $0 != "homebrew/cask" } ?? false
-            if isCustomTap {
+            if package.isCustomTap {
                 guard let rbPath = package.tapRbPath,
                       let rbContent = try? String(contentsOfFile: rbPath, encoding: .utf8),
                       let availableVersion = staticTapVersion(content: rbContent, isCask: package.isCask) else {
-                    return record(.unsupported, "此自定义 tap 的版本无法从本地定义可靠读取。请使用 Homebrew 检查。")
+                    return record(.unsupported, L10n.text("HomebrewUpdateChecker.9e7834b0", "此自定义 tap 的版本无法从本地定义可靠读取。请使用 Homebrew 检查。"))
                 }
                 let outdated = isOutdated(package: package, actualVersion: installedVersion,
                     latestVersion: availableVersion, apiBundleVersion: nil)
                 return record(outdated ? .updateAvailable : .current,
-                    "依据本地 tap 定义检查；请先在终端运行 brew update 以刷新自定义 tap。", available: availableVersion)
+                    L10n.text("HomebrewUpdateChecker.748bba9d", "依据本地 tap 定义检查；请先在终端运行 brew update 以刷新自定义 tap。"), available: availableVersion)
             }
             let endpoint = package.isCask ? "cask" : "formula"
             var url = URL(string: "https://formulae.brew.sh/api")!
@@ -167,7 +180,7 @@ enum HomebrewUpdateChecker {
             let latestVersion: String
             let bundleVersion: String?
             if package.isCask {
-                if json["disabled"] as? Bool == true { return record(.unsupported, "Homebrew 已停用此 Cask。") }
+                if json["disabled"] as? Bool == true { return record(.unsupported, L10n.text("HomebrewUpdateChecker.1623f465", "Homebrew 已停用此 Cask。")) }
                 guard let value = json["version"] as? String, !value.isEmpty else { throw CheckError.noMetadata }
                 latestVersion = value
                 bundleVersion = json["bundle_version"] as? String
@@ -178,16 +191,17 @@ enum HomebrewUpdateChecker {
                 latestVersion = revision > 0 ? "\(value)_\(revision)" : value
                 bundleVersion = nil
                 if package.version == "HEAD" || package.version.hasPrefix("HEAD-") {
-                    return record(.unsupported, "HEAD 安装不能与稳定版直接比较。")
+                    return record(.unsupported, L10n.text("HomebrewUpdateChecker.de9c2af4", "HEAD 安装不能与稳定版直接比较。"))
                 }
             }
-            if latestVersion == "latest" { return record(.unsupported, "更新源使用 latest，无法确认新版本。") }
+            if latestVersion == "latest" { return record(.unsupported, L10n.text("HomebrewUpdateChecker.0f639546", "更新源使用 latest，无法确认新版本。")) }
             let outdated = isOutdated(package: package, actualVersion: installedVersion,
-                latestVersion: latestVersion, apiBundleVersion: bundleVersion)
-            let detail = package.isPinned ? "此软件包已固定版本，UpPear 不会替你解除固定。"
-                : (outdated ? "可在终端中通过 Homebrew 单项升级。" : "Homebrew 更新源未显示更高版本。")
+                latestVersion: latestVersion, apiBundleVersion: bundleVersion,
+                apiShortVersion: json["bundle_short_version"] as? String)
+            let detail = package.isPinned ? L10n.text("HomebrewUpdateChecker.6dac47c0", "此软件包已固定版本，UpPear 不会替你解除固定。")
+                : (outdated ? L10n.text("HomebrewUpdateChecker.fd67cf41", "可在终端中通过 Homebrew 单项升级。") : L10n.text("HomebrewUpdateChecker.ac5e18b6", "Homebrew 更新源未显示更高版本。"))
             return record(outdated ? .updateAvailable : .current, detail, available: latestVersion,
-                          homepage: (json["homepage"] as? String).flatMap(URL.init(string:)))
+                          homepage: (json["homepage"] as? String).flatMap(URL.init(string:)), api: json)
         } catch { return record(.failed, error.localizedDescription) }
     }
 
@@ -195,6 +209,8 @@ enum HomebrewUpdateChecker {
     // app has already advanced through its own updater since brew installation.
     static func actualVersion(package: InstalledPackage) -> String {
         guard package.isCask, let app = package.app else { return package.version }
+        // A receipt for the same WeChat release may still have an older build.
+        if package.weChatBuild(forInstalledRelease: package.version) != nil { return app.appVersion }
         return CaskVersion(app.appVersion) > CaskVersion(package.version) ? app.appVersion : package.version
     }
 
@@ -212,8 +228,15 @@ enum HomebrewUpdateChecker {
     }
 
     static func isOutdated(package: InstalledPackage, actualVersion: String,
-                           latestVersion: String, apiBundleVersion: String?) -> Bool {
+                           latestVersion: String, apiBundleVersion: String?, apiShortVersion: String? = nil) -> Bool {
         if !package.isCask { return PkgVersion(latestVersion) > PkgVersion(actualVersion) }
+        if let app = package.app, let build = app.appBuildNumber, !build.isEmpty,
+           apiShortVersion == app.appVersion, apiBundleVersion == build { return false }
+        if let app = package.app, let build = app.appBuildNumber,
+           apiShortVersion == nil || apiShortVersion == app.appVersion,
+           CaskRecord.matches(latestVersion, version: app.appVersion, build: build, apiBuild: apiBundleVersion) {
+            return false
+        }
         let bundle = package.app.map { Version(versionNumber: $0.appVersion, buildNumber: $0.appBuildNumber) }
         let local = CaskVersion(actualVersion), remote = CaskVersion(latestVersion)
         let actual = local.base, latest = remote.base
@@ -235,7 +258,7 @@ enum HomebrewUpdateChecker {
         guard !installed.isEmpty, !available.isEmpty else { return false }
         if available > installed { return true }
         if available == installed, let installedBundle = package.app?.appBuildNumber,
-           let availableBundle = apiBundleVersion ?? normalizedLatest.buildNumber {
+           let availableBundle = apiBundleVersion ?? normalizedLatest.buildNumber ?? package.weChatBuild(forInstalledRelease: latestVersion) {
             return Version(versionNumber: availableBundle, buildNumber: nil) > Version(versionNumber: installedBundle, buildNumber: nil)
         }
         return false
@@ -288,5 +311,5 @@ private actor BrewPlatformTagCache {
 
 private enum BrewPlatformError: Error, LocalizedError {
     case unavailable
-    var errorDescription: String? { "无法读取 Homebrew 的系统与架构信息，请确认 Homebrew 能正常运行后重试。" }
+    var errorDescription: String? { L10n.text("HomebrewUpdateChecker.6a61d1c5", "无法读取 Homebrew 的系统与架构信息，请确认 Homebrew 能正常运行后重试。") }
 }

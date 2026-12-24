@@ -140,12 +140,12 @@ enum GitHubUpdateChecker {
             detail: "", homepage: binding.repository.url)
         var effective = binding
         result.github = GitHubUpdateInfo(binding: binding, checkedAt: Date(),
-            identityNote: binding.manuallySelected ? "用户指定仓库；未下载或验证发行包的应用身份与签名。" : "来源来自应用内更新配置；安装由原应用验证签名。")
+            identityNote: binding.manuallySelected ? L10n.text("GitHubUpdateChecker.4da9e553", "用户指定仓库；未下载或验证发行包的应用身份与签名。") : L10n.text("GitHubUpdateChecker.a8741fc1", "来源来自应用内更新配置；安装由原应用验证签名。"))
         do {
             try binding.validate()
             let repositoryID = try await api.repositoryID(binding.repository)
             guard binding.repositoryID == nil || binding.repositoryID == repositoryID else {
-                result.detail = "仓库身份已变化，请重新确认绑定；没有自动切换来源。"; return result
+                result.detail = L10n.text("GitHubUpdateChecker.229e9085", "仓库身份已变化，请重新确认绑定；没有自动切换来源。"); return result
             }
             effective.repositoryID = repositoryID; result.github?.binding = effective
             let releases = try await api.releases(binding.repository)
@@ -187,7 +187,7 @@ enum GitHubUpdateChecker {
                 platform.acceptsAsset($0.name, explicitRule: !binding.assetPattern.isEmpty)
             }
             guard assets.count == 1, let asset = assets.first else {
-                result.detail = assets.isEmpty ? "未匹配到 macOS \(platform.architecture) 安装包。" : "请选择安装包。"
+                result.detail = assets.isEmpty ? L10n.text("GitHubUpdateChecker.4c64a35a", "未匹配到 macOS %1$@ 安装包。", platform.architecture) : L10n.text("GitHubUpdateChecker.bbadaf6e", "请选择安装包。")
                 return result
             }
             result.github?.assetName = asset.name; result.github?.assetURL = asset.browser_download_url
@@ -197,17 +197,17 @@ enum GitHubUpdateChecker {
                     ? ReleaseVersion.normalized(binding.installedReleaseVersion, prefix: binding.tagPrefix) : nil
             } else { baseline = ReleaseVersion.normalized(app.appVersion) }
             guard let baseline else {
-                result.detail = "请填写当前安装对应的发行版本。"; return result
+                result.detail = L10n.text("GitHubUpdateChecker.6b18b4bd", "请填写当前安装对应的发行版本。"); return result
             }
             if ReleaseVersion.newer(baseline, than: version) {
-                result.detail = "来源版本低于已安装版本，请核实发布流。"; return result
+                result.detail = L10n.text("GitHubUpdateChecker.17545231", "来源版本低于已安装版本，请核实发布流。"); return result
             }
             result.state = ReleaseVersion.newer(version, than: baseline) ? .updateAvailable : .current
-            result.detail = "已检查 \(binding.repository.slug) 的\(binding.stream.title)\(binding.branch.isEmpty ? "" : " · 分支 " + binding.branch)。产物为 \(asset.name)；请在发行页面核实系统要求和签名后安装。"
+            result.detail = L10n.text("GitHubUpdateChecker.d0eac524", "已检查 %1$@ 的%2$@%3$@。产物为 %4$@；请在发行页面核实系统要求和签名后安装。", binding.repository.slug, binding.stream.title, binding.branch.isEmpty ? "" : L10n.text("GitHubUpdateChecker.e9f010ca", " · 分支 ") + binding.branch, asset.name)
         } catch {
             result.state = error is SourceError ? .unverified : .failed
             if case SourceError.rateLimited = error { result.state = .failed }
-            result.detail = "GitHub 检查未完成：\(error.localizedDescription) 原绑定已保留。"
+            result.detail = L10n.text("GitHubUpdateChecker.cedee331", "GitHub 检查未完成：%1$@ 原绑定已保留。", error.localizedDescription)
         }
         return result
     }

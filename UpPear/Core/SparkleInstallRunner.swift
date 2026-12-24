@@ -21,13 +21,18 @@ struct SparkleInstallOutcome: Sendable {
 /// Sparkle reports download and extraction independently. Keep the stage
 /// typed so a change to display copy cannot change how progress is measured.
 struct SparkleInstallProgress: Sendable {
-    enum Phase: String, Sendable {
-        case checking = "检查更新源"
-        case starting = "开始下载"
-        case downloading = "下载"
-        case extracting = "正在解压"
-        case ready = "准备安装"
-        case installing = "正在安装"
+    enum Phase: Sendable {
+        case checking, starting, downloading, extracting, ready, installing
+        var title: String {
+            switch self {
+            case .checking: L10n.text("SparkleInstallRunner.75acb0cb", "检查更新源")
+            case .starting: L10n.text("SparkleInstallRunner.54196141", "开始下载")
+            case .downloading: L10n.text("SparkleInstallRunner.4673a230", "下载")
+            case .extracting: L10n.text("SparkleInstallRunner.09eb6850", "正在解压")
+            case .ready: L10n.text("SparkleInstallRunner.adf67c50", "准备安装")
+            case .installing: L10n.text("SparkleInstallRunner.afa17e72", "正在安装")
+            }
+        }
     }
 
     let phase: Phase
@@ -48,16 +53,27 @@ struct SparkleInstallProgress: Sendable {
     }
 }
 
+// The feed may change while a batch is waiting. Never approve a different
+// release from the one shown when the user requested the update.
+struct SparkleTarget: Sendable {
+    let version: String?
+    let build: String?
+
+    func accepts(version: String, build: String) -> Bool {
+        self.version == version && (self.build == nil || self.build == build)
+    }
+}
+
 @MainActor
 enum SparkleInstallRunner {
     /// Runs one full Sparkle cycle for `app`. Returns only when the cycle ends,
     /// the app is installed, or the watchdog fires.
-    static func install(app: AppInfo, feedURL: URL, includePreReleases: Bool,
+    static func install(app: AppInfo, feedURL: URL, includePreReleases: Bool, target: SparkleTarget,
                         timeout: TimeInterval = 900,
                         progress: @escaping @MainActor (SparkleInstallProgress) -> Void = { _ in }) async -> SparkleInstallOutcome {
         let key = UUID()
         return await withCheckedContinuation { continuation in
-            let operation = SparkleInstallOperation(key: key, app: app, feedURL: feedURL,
+            let operation = SparkleInstallOperation(key: key, app: app, target: target, feedURL: feedURL,
                 includePreReleases: includePreReleases, timeout: timeout,
                 progress: progress) { outcome in
                     continuation.resume(returning: outcome)
@@ -79,6 +95,7 @@ enum SparkleInstallRunner {
 private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDriver, @preconcurrency SPUUpdaterDelegate {
     private let key: UUID
     private let app: AppInfo
+    private let target: SparkleTarget
     private let feedURL: URL
     private let includePreReleases: Bool
     private let timeout: TimeInterval
@@ -94,11 +111,12 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
     private var receivedBytes: UInt64 = 0
     private var lastReportedFraction: Double = -1
 
-    init(key: UUID, app: AppInfo, feedURL: URL, includePreReleases: Bool, timeout: TimeInterval,
+    init(key: UUID, app: AppInfo, target: SparkleTarget, feedURL: URL, includePreReleases: Bool, timeout: TimeInterval,
          progress: @escaping @MainActor (SparkleInstallProgress) -> Void,
          completion: @escaping (SparkleInstallOutcome) -> Void) {
         self.key = key
         self.app = app
+        self.target = target
         self.feedURL = feedURL
         self.includePreReleases = includePreReleases
         self.timeout = timeout
@@ -109,11 +127,11 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
 
     func start() {
         guard let bundle = Bundle(url: app.bundlePath) else {
-            finish(succeeded: false, message: "无法读取 \(app.appName) 的应用包。")
+            finish(succeeded: false, message: L10n.text("SparkleInstallRunner.f3485eb9", "无法读取 %1$@ 的应用包。", app.appName))
             return
         }
         guard app.feedURL != nil else {
-            finish(succeeded: false, message: "该应用没有声明 Sparkle 更新源。")
+            finish(succeeded: false, message: L10n.text("SparkleInstallRunner.4c25adfb", "该应用没有声明 Sparkle 更新源。"))
             return
         }
         let updater = SPUUpdater(hostBundle: bundle, applicationBundle: bundle, userDriver: self, delegate: self)
@@ -127,7 +145,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
             watchdog = Task { [weak self] in
                 guard let self else { return }
                 try? await Task.sleep(for: .seconds(self.timeout))
-                self.finish(succeeded: false, message: "等待安装超时，未确认结果。")
+                self.finish(succeeded: false, message: L10n.text("SparkleInstallRunner.2c39fcbf", "等待安装超时，未确认结果。"))
             }
         } catch {
             finish(succeeded: false, message: error.localizedDescription)
@@ -136,7 +154,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
 
     func cancel() {
         downloadCancellation?()
-        finish(succeeded: false, message: "已取消。")
+        finish(succeeded: false, message: L10n.text("SparkleInstallRunner.2ad07a03", "已取消。"))
     }
 
     private func finish(succeeded: Bool, message: String) {
@@ -154,7 +172,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
     private func reportDownload() {
         guard expectedBytes > 0 else {
             progress(SparkleInstallProgress(phase: .downloading,
-                                            detail: receivedBytes > 0 ? Self.byteText(receivedBytes) : "正在下载…"))
+                                            detail: receivedBytes > 0 ? Self.byteText(receivedBytes) : L10n.text("SparkleInstallRunner.369ca5e1", "正在下载…")))
             return
         }
         let fraction = min(max(Double(receivedBytes) / Double(expectedBytes), 0), 1)
@@ -188,7 +206,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
         } else if let error {
             finish(succeeded: false, message: error.localizedDescription)
         } else {
-            finish(succeeded: false, message: "更新流程结束，但未收到安装完成的确认。")
+            finish(succeeded: false, message: L10n.text("SparkleInstallRunner.9351f0b3", "更新流程结束，但未收到安装完成的确认。"))
         }
     }
 
@@ -206,20 +224,25 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
     func showUpdateFound(with appcastItem: SUAppcastItem, state: SPUUserUpdateState,
                          reply: @escaping (SPUUserUpdateChoice) -> Void) {
         guard !appcastItem.isInformationOnlyUpdate else {
-            terminalMessage = "此更新仅提供信息，请在应用中手动更新。"
+            terminalMessage = L10n.text("SparkleInstallRunner.9b631b24", "此更新仅提供信息，请在应用中手动更新。")
             reply(.dismiss)
             return
         }
-        progress(SparkleInstallProgress(phase: .starting, detail: "发现 \(appcastItem.displayVersionString)"))
+        guard target.accepts(version: appcastItem.displayVersionString, build: appcastItem.versionString) else {
+            terminalMessage = L10n.text("UpdateModel.4da17caa", "更新信息已变化，请重新检查。")
+            reply(.dismiss)
+            return
+        }
+        progress(SparkleInstallProgress(phase: .starting, detail: L10n.text("SparkleInstallRunner.a669c9ed", "发现 %1$@", appcastItem.displayVersionString)))
         reply(.install)
     }
 
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {}
     func showUpdateReleaseNotesFailedToDownloadWithError(_ error: Error) {}
     func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) {
-        terminalMessage = "更新源没有可安装的新版本。"
+        terminalMessage = L10n.text("SparkleInstallRunner.f2342453", "更新源没有可安装的新版本。")
         acknowledgement()
-        finish(succeeded: false, message: terminalMessage ?? "未找到更新。")
+        finish(succeeded: false, message: terminalMessage ?? L10n.text("SparkleInstallRunner.a5bc1f62", "未找到更新。"))
     }
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
         terminalMessage = error.localizedDescription
@@ -231,7 +254,7 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
         expectedBytes = 0
         receivedBytes = 0
         lastReportedFraction = -1
-        progress(SparkleInstallProgress(phase: .downloading, detail: "正在连接…"))
+        progress(SparkleInstallProgress(phase: .downloading, detail: L10n.text("SparkleInstallRunner.8be0ea36", "正在连接…")))
     }
     func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
         expectedBytes = expectedContentLength
@@ -251,18 +274,18 @@ private final class SparkleInstallOperation: NSObject, @preconcurrency SPUUserDr
         progress(SparkleInstallProgress(phase: .extracting, fraction: extractionProgress))
     }
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        progress(SparkleInstallProgress(phase: .ready, detail: "应用即将退出并替换"))
+        progress(SparkleInstallProgress(phase: .ready, detail: L10n.text("SparkleInstallRunner.a9c66c7d", "应用即将退出并替换")))
         reply(.install)
     }
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool,
                               retryTerminatingApplication: @escaping () -> Void) {
         progress(SparkleInstallProgress(phase: .installing,
-                                         detail: applicationTerminated ? "正在替换应用…" : "等待应用退出…"))
+                                         detail: applicationTerminated ? L10n.text("SparkleInstallRunner.9585e1db", "正在替换应用…") : L10n.text("SparkleInstallRunner.cebc8bda", "等待应用退出…")))
     }
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
-        installedMessage = relaunched ? "已安装并重新启动。" : "已安装。"
+        installedMessage = relaunched ? L10n.text("SparkleInstallRunner.1d4e5f51", "已安装并重新启动。") : L10n.text("SparkleInstallRunner.45e92e40", "已安装。")
         acknowledgement()
-        finish(succeeded: true, message: installedMessage ?? "已安装。")
+        finish(succeeded: true, message: installedMessage ?? L10n.text("SparkleInstallRunner.45e92e40", "已安装。"))
     }
     func dismissUpdateInstallation() {
         // Sparkle calls this on both success and failure; the delegate and the

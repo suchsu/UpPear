@@ -118,7 +118,7 @@ enum CaskCatalog {
             $0.feedURL == nil && VendorUpdateSource(app: $0) == nil && numeric($0.appVersion)
         }
         guard !eligible.isEmpty || forceRefresh else { return Result() }
-        guard let tag = platform.tag else { return Result(warnings: ["当前系统没有已核实的 Cask 平台标识，保留手动检查。"]) }
+        guard let tag = platform.tag else { return Result(warnings: [L10n.text("CaskCatalog.ccb13b1a", "当前系统没有已核实的 Cask 平台标识，保留手动检查。")]) }
         do {
             try Task.checkCancellation()
             let rows: [[String: Any]]
@@ -171,7 +171,7 @@ enum CaskCatalog {
             }
             return result
         } catch {
-            return Result(warnings: ["无法读取 Homebrew Cask 目录，已保留手动检查。\(error.localizedDescription)"])
+            return Result(warnings: [L10n.text("CaskCatalog.63442661", "无法读取 Homebrew Cask 目录，已保留手动检查。%1$@", error.localizedDescription)])
         }
     }
 
@@ -243,7 +243,7 @@ enum CaskCatalog {
             newer = compare(build, installed) == .orderedDescending
         }
         var record = UpdateRecord(app: app, source: .caskReference, state: newer ? .updateAvailable : .current,
-            detail: "版本参考：Homebrew Cask", availableVersion: version, availableBuild: build, homepage: homepage)
+            detail: L10n.text("CaskCatalog.e5a2a471", "版本参考：Homebrew Cask"), availableVersion: version, availableBuild: build, homepage: homepage)
         record.caskReference = CaskReference(fetchedAt: fetchedAt, token: token, destination: path, version: version, build: build)
         return record
     }

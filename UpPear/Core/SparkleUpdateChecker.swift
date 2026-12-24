@@ -15,7 +15,7 @@ enum SparkleUpdateChecker {
     static func check(app: AppInfo, includePreReleases: Bool) async -> UpdateRecord {
         guard !app.isAppStore, !app.isSetapp, let feedURL = app.feedURL,
               let bundle = Bundle(url: app.bundlePath) else {
-            return UpdateRecord(app: app, source: .sparkle, state: .unsupported, detail: "没有可用的 Sparkle 更新源。")
+            return UpdateRecord(app: app, source: .sparkle, state: .unsupported, detail: L10n.text("SparkleUpdateChecker.5d580cba", "没有可用的 Sparkle 更新源。"))
         }
         let key = UUID()
         return await withTaskCancellationHandler {
@@ -77,7 +77,7 @@ private class SparkleCheckerOperation: NSObject, @preconcurrency SPUUserDriver, 
     }
 
     func cancel() {
-        finish(with: .init(app: appInfo, source: .sparkle, state: .failed, detail: "检查已取消。"))
+        finish(with: .init(app: appInfo, source: .sparkle, state: .failed, detail: L10n.text("SparkleUpdateChecker.6f8eece3", "检查已取消。")))
     }
 
     private func finish(with result: UpdateRecord) {
@@ -94,7 +94,7 @@ private class SparkleCheckerOperation: NSObject, @preconcurrency SPUUserDriver, 
         let isPreRelease = (item.channel.map { $0.lowercased() != "release" } ?? false)
             || isPreReleaseVersion(item.displayVersionString)
         var record = UpdateRecord(app: appInfo, source: .sparkle, state: .updateAvailable,
-            detail: item.isInformationOnlyUpdate ? "请在应用内手动更新。" : "可通过 Sparkle 直接更新。", availableVersion: item.displayVersionString,
+            detail: item.isInformationOnlyUpdate ? L10n.text("SparkleUpdateChecker.fc2009c6", "请在应用内手动更新。") : L10n.text("SparkleUpdateChecker.cc1bfaf1", "可通过 Sparkle 直接更新。"), availableVersion: item.displayVersionString,
             availableBuild: item.versionString, releaseNotes: item.itemDescription,
             releaseNotesURL: item.releaseNotesURL ?? item.fullReleaseNotesURL,
             releaseDate: item.dateString, isPreRelease: isPreRelease)
@@ -126,13 +126,13 @@ private class SparkleCheckerOperation: NSObject, @preconcurrency SPUUserDriver, 
         switch reason {
         case .onLatestVersion, .onNewerThanLatestVersion:
             state = .current
-            detail = "更新源未显示更高的兼容版本。"
+            detail = L10n.text("SparkleUpdateChecker.c5c0a743", "更新源未显示更高的兼容版本。")
         case .systemIsTooOld, .systemIsTooNew:
             state = .unsupported
-            detail = "最新版本不兼容当前 macOS。请在应用内确认。"
+            detail = L10n.text("SparkleUpdateChecker.560badc0", "最新版本不兼容当前 macOS。请在应用内确认。")
         default:
             state = .unsupported
-            detail = "更新源没有可确认的稳定兼容版本；被应用跳过的版本也可能被隐藏。"
+            detail = L10n.text("SparkleUpdateChecker.802a42dc", "更新源没有可确认的稳定兼容版本；被应用跳过的版本也可能被隐藏。")
         }
         pendingResult = .init(app: appInfo, source: .sparkle, state: state, detail: detail,
                              availableVersion: latestItem?.displayVersionString)
@@ -146,7 +146,7 @@ private class SparkleCheckerOperation: NSObject, @preconcurrency SPUUserDriver, 
         if let pendingResult { finish(with: pendingResult); return }
         finish(with: .init(app: appInfo, source: .sparkle,
             state: error == nil && sawAppcast ? .unsupported : .failed,
-            detail: error?.localizedDescription ?? "更新源没有提供可比较的版本信息。"))
+            detail: error?.localizedDescription ?? L10n.text("SparkleUpdateChecker.7c8e6ae7", "更新源没有提供可比较的版本信息。")))
     }
 
     // Pearcleaner's candidate selection, retaining display/build comparison.

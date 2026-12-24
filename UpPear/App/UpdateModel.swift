@@ -13,7 +13,7 @@ final class UpdateModel {
     @ObservationIgnored private let catalogCache: CaskCatalogCache
     private(set) var catalogMessage: String?
     var isChecking = false
-    var progress = ScanProgress("准备检查")
+    var progress = ScanProgress(L10n.text("UpdateModel.dc44e0b3", "准备检查"))
     var errorMessage: String?
     var isUpgrading = false
     var upgradingName: String?
@@ -24,6 +24,12 @@ final class UpdateModel {
     var dailyCheck: Bool { didSet { defaults.set(dailyCheck, forKey: "dailyCheck") } }
     var notifyNewUpdates: Bool { didSet { defaults.set(notifyNewUpdates, forKey: "notifyNewUpdates") } }
     var ignoredIDs: Set<String>
+    struct ReceiptRule: Codable, Equatable {
+        let name: String
+        let token: String
+        let version: String? // nil mutes receipt reminders for this app across releases.
+    }
+    private(set) var receiptRules: [String: ReceiptRule]
     private(set) var skippedVersions: [String: SkippedUpdate]
     private(set) var preferredChannels: [String: String]
     private(set) var githubBindings: [GitHubSourceBinding]
@@ -43,14 +49,14 @@ final class UpdateModel {
     @ObservationIgnored private var lastCatalogAttempt: Date?
     @ObservationIgnored private var icons: [String: NSImage] = [:]
     @ObservationIgnored private var bulkCancelled = false
-    typealias SparkleInstaller = @MainActor (AppInfo, URL, Bool, @escaping @MainActor (SparkleInstallProgress) -> Void) async -> SparkleInstallOutcome
-    @ObservationIgnored var installSparkle: SparkleInstaller = { app, feed, prereleases, progress in
+    typealias SparkleInstaller = @MainActor (AppInfo, URL, Bool, SparkleTarget, @escaping @MainActor (SparkleInstallProgress) -> Void) async -> SparkleInstallOutcome
+    @ObservationIgnored var installSparkle: SparkleInstaller = { app, feed, prereleases, target, progress in
         guard let current = AppScanner.getAppInfo(atPath: app.path),
               SourceDiscovery.identify(current) == app, current.feedURL == feed else {
-            return SparkleInstallOutcome(name: app.appName, succeeded: false, message: "应用或更新源已变化，请重新检查。")
+            return SparkleInstallOutcome(name: app.appName, succeeded: false, message: L10n.text("UpdateModel.22820e77", "应用或更新源已变化，请重新检查。"))
         }
         return await SparkleInstallRunner.install(app: app, feedURL: feed,
-                                                  includePreReleases: prereleases, progress: progress)
+                                                  includePreReleases: prereleases, target: target, progress: progress)
     }
     @ObservationIgnored var refreshAfterInstall: @MainActor (UpdateModel) -> Void = { $0.checkNow() }
     @ObservationIgnored private let appStoreChecker: @Sendable (AppInfo, String, Bool) async -> UpdateRecord
@@ -80,12 +86,80 @@ final class UpdateModel {
     }
     private var sparkleQueue: [SparkleJob] = []
     private var reviewingReceipts = false
-    @ObservationIgnored private var reviewAfterCheck = false
-    private var receipts: [CaskReceiptTicket] {
-        get {
-            defaults.data(forKey: "sparkleReceipts").flatMap { try? JSONDecoder().decode([CaskReceiptTicket].self, from: $0) } ?? []
+    private(set) var syncingReceiptID: String?
+    @ObservationIgnored var syncReceipt: @Sendable (CaskRecord, AppInfo) async -> CaskReceiptSync.Result = {
+        await CaskReceiptSync.sync($0, app: $1)
+    }
+
+    private func persistReceiptRules() {
+        defaults.set(try? JSONEncoder().encode(receiptRules), forKey: "receiptRules")
+    }
+
+    func hideReceipt(_ record: UpdateRecord, allVersions: Bool) {
+        guard canEdit(record), record.needsReceiptSync, let info = record.caskRecord,
+              allVersions || info.available != nil,
+              records.first(where: { $0.id == record.id })?.caskRecord == info else { return }
+        receiptRules[record.id] = ReceiptRule(name: record.name, token: info.name,
+                                             version: allVersions ? nil : info.available)
+        persistReceiptRules()
+    }
+
+    func restoreReceipt(_ id: String) {
+        receiptRules.removeValue(forKey: id)
+        persistReceiptRules()
+    }
+
+    private func receiptHidden(_ record: UpdateRecord) -> Bool {
+        guard let rule = receiptRules[record.id], let cask = record.caskRecord, rule.token == cask.name else { return false }
+        return rule.version == nil || cask.available == nil || rule.version == cask.available
+    }
+
+    func retainReceiptRules(after records: [UpdateRecord]) {
+        for record in records {
+            guard let rule = receiptRules[record.id], let skipped = rule.version, let cask = record.caskRecord,
+                  rule.token == cask.name, let target = cask.available, cask.status != .offline else { continue }
+            if target != skipped || cask.installed == skipped { receiptRules.removeValue(forKey: record.id) }
         }
-        set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "sparkleReceipts") }
+        persistReceiptRules()
+    }
+
+    func canSyncReceipt(_ record: UpdateRecord) -> Bool {
+        record.caskRecord?.status == .ready && record.needsReceiptSync && !receiptHidden(record) && !ignoredIDs.contains(record.id) &&
+            !isChecking && !isUpgrading && !reviewingReceipts && !installingBrew &&
+            terminalTasks.isEmpty && pendingSparkleBulk.isEmpty
+    }
+
+    func confirmReceiptSync(_ record: UpdateRecord) {
+        guard canSyncReceipt(record), let expected = record.caskRecord, let app = record.app,
+              let current = records.first(where: { $0.id == record.id }),
+              current.app == app, current.caskRecord == expected, canSyncReceipt(current) else {
+            errorMessage = L10n.text("UpdateModel.4da17caa", "更新信息已变化，请重新检查。")
+            return
+        }
+        syncingReceiptID = record.id
+        isUpgrading = true
+        reviewingReceipts = true
+        upgradingName = app.appName
+        errorMessage = nil
+        noticeMessage = nil
+        Task {
+            let outcome = await syncReceipt(expected, app)
+            reviewingReceipts = false
+            syncingReceiptID = nil
+            isUpgrading = false
+            upgradingName = nil
+            refreshRequested = false
+            refreshAfterInstall(self)
+            // A refresh clears old errors. Publish this result after it starts.
+            switch outcome {
+            case .complete: noticeMessage = L10n.text("CaskRecord.complete", "Homebrew 记录已同步。")
+            case .untrusted:
+                errorMessage = L10n.text("CaskRecord.untrusted", "Homebrew 尚未信任 %1$@，安装记录未更改。请先在 Homebrew 中核实来源。", expected.name)
+            case .pending, .skipped: errorMessage = L10n.text("CaskRecord.retry", "未能确认同步条件，请重新检查后再试。")
+            case .failed(let reason):
+                errorMessage = L10n.text("CaskRecord.retry", "未能确认同步条件，请重新检查后再试。") + " " + reason
+            }
+        }
     }
 
     func detectHomebrew(foreground: Bool = false) async {
@@ -100,16 +174,16 @@ final class UpdateModel {
         prompted = true
         if status == .missing { brewPrompt = !suppressBrewPrompt }
         if case .incomplete = status { noticeMessage = status.message }
-        if status == .unsupported { noticeMessage = status.message + " 可在设置的 Homebrew 页面查看。" }
+        if status == .unsupported { noticeMessage = status.message + L10n.text("UpdateModel.f79e13ab", " 可在设置的 Homebrew 页面查看。") }
     }
 
     func installHomebrew() {
-        guard !installingBrew, brewStatus == .missing else { return }
+        guard !installingBrew, !reviewingReceipts, brewStatus == .missing else { return }
         prompted = true
         brewPrompt = false
         detectionID = UUID()
         installingBrew = true
-        brewMessage = "正在确认安装状态…"
+        brewMessage = L10n.text("UpdateModel.80cf4464", "正在确认安装状态…")
         Task {
             defer { installingBrew = false }
             brewStatus = await detectBrew()
@@ -118,19 +192,19 @@ final class UpdateModel {
                 if case .installed = brewStatus { requestInventoryRefresh() }
                 return
             }
-            brewMessage = "请在终端中确认安装，完成后会自动检测。"
+            brewMessage = L10n.text("UpdateModel.9578a63d", "请在终端中确认安装，完成后会自动检测。")
             do {
                 let result = try await launchTerminal(TerminalLauncher.installHomebrew)
                 brewStatus = await detectBrew()
                 if case .installed = brewStatus {
-                    brewMessage = "已确认 Homebrew 可用，正在刷新列表。"
+                    brewMessage = L10n.text("UpdateModel.e330d8e0", "已确认 Homebrew 可用，正在刷新列表。")
                     requestInventoryRefresh()
                 } else {
-                    brewMessage = result == 130 ? "安装已取消，可稍后重试。" : "尚未确认安装成功，请查看终端结果并重新检测。"
+                    brewMessage = result == 130 ? L10n.text("UpdateModel.7e4003dc", "安装已取消，可稍后重试。") : L10n.text("UpdateModel.9de13695", "尚未确认安装成功，请查看终端结果并重新检测。")
                 }
             } catch {
                 brewStatus = await detectBrew()
-                brewMessage = "无法确认终端操作，请重新检测。\(error.localizedDescription)"
+                brewMessage = L10n.text("UpdateModel.9ffb972e", "无法确认终端操作，请重新检测。%1$@", error.localizedDescription)
             }
             noticeMessage = brewMessage
         }
@@ -144,32 +218,9 @@ final class UpdateModel {
     private func finishCheck() {
         isChecking = false
         checkTask = nil
-        if reviewAfterCheck {
-            reviewAfterCheck = false
-            if !refreshRequested { Task { await reviewReceipts() } }
-        }
         if refreshRequested {
             refreshRequested = false
             refreshAfterInstall(self)
-        }
-    }
-
-    private func reviewReceipts() async {
-        guard !receipts.isEmpty, !reviewingReceipts, terminalTasks.isEmpty, !installingBrew else { return }
-        reviewingReceipts = true
-        defer { reviewingReceipts = false }
-        for ticket in receipts {
-            guard !Task.isCancelled, terminalTasks.isEmpty else { return }
-            // Consume before dispatch. A crash or unconfirmed recovery must
-            // never cause an automatic second write.
-            receipts.removeAll { $0 == ticket }
-            switch await CaskReceiptSync.review(ticket) {
-            case .pending: receipts.append(ticket)
-            case .failed(let detail):
-                defaults.set("\(ticket.name) · \(detail)", forKey: "lastReceiptDiagnostic")
-                noticeMessage = "\(ticket.app.appName) 的 Homebrew 记录同步未完成，应用更新不受影响。"
-            case .complete, .skipped: break
-            }
         }
     }
 
@@ -190,16 +241,22 @@ final class UpdateModel {
     }
 
     func canEdit(_ record: UpdateRecord) -> Bool {
-        guard !isChecking else { return false }
+        !isChecking && !isBusy(record)
+    }
+
+    private func isBusy(_ record: UpdateRecord) -> Bool {
+        if syncingReceiptID != nil { return true }
         if let session = bulkSession, !session.isFinished {
             if session.items.contains(where: { $0.id == record.id && [.running, .waiting].contains($0.state) }) ||
-                activeJobs.contains(where: { conflict(record, with: $0.record) }) { return false }
+                activeJobs.contains(where: { conflict(record, with: $0.record) }) { return true }
         }
-        return !terminalTasks.values.contains { $0.contains { conflict(record, with: $0) } }
+        return terminalTasks.values.contains { $0.contains { conflict(record, with: $0) } }
     }
 
     func canSelectChannel(_ record: UpdateRecord) -> Bool {
-        canEdit(record) && pendingSparkleBulk.isEmpty && record.canConfigureChannel && !ignoredIDs.contains(record.id)
+        // A scan produces raw candidates. Resolve against the latest preference
+        // on arrival so a choice made during the scan always wins.
+        !isBusy(record) && pendingSparkleBulk.isEmpty && record.canConfigureChannel && !ignoredIDs.contains(record.id)
     }
 
     // Until the merged refresh, a successful row may still show the old
@@ -211,7 +268,24 @@ final class UpdateModel {
         return !sparkleQueue.contains { installed.contains($0.record.id) && conflict(record, with: $0.record) }
     }
 
+    func actionExplanation(_ record: UpdateRecord) -> String? {
+        if record.source == .sparkle, record.state == .updateAvailable {
+            if record.sparkleInformationOnly == true || record.app?.feedURL == nil {
+                return L10n.text("SparkleUpdateChecker.fc2009c6", "请在应用内手动更新。")
+            }
+            if canPerform(record) { return L10n.text("RecordDetail.2e00e351", "更新时应用可能会退出并重新打开，请先保存工作。") }
+        }
+        if record.isPinned { return L10n.text("HomebrewUpdateChecker.6dac47c0", "此软件包已固定版本，UpPear 不会替你解除固定。") }
+        if isChecking { return L10n.text("MainWindow.d85ff08f", "正在检查") }
+        if !canPerform(record) { return L10n.text("CaskRecord.conflict", "当前操作尚未完成，或此软件包已被其他渠道占用。") }
+        return nil
+    }
+
     func canPerform(_ record: UpdateRecord) -> Bool {
+        if snapshot != nil, record.canConfigureChannel {
+            guard let raw = snapshot?.records.first(where: { $0.id == record.id }),
+                  raw.choosing(channel: preferredChannels[raw.channelIdentity]).rowID == record.rowID else { return false }
+        }
         guard canEdit(record), !ignoredIDs.contains(record.id), record.state != .skipped else { return false }
         switch ActionResolver.action(for: record, primaryRegion: primaryRegion) {
         case .sparkleInstall: return canUpgrade(.sparkle) && canInstall(record) && !record.isPinned
@@ -249,6 +323,7 @@ final class UpdateModel {
     private func displayRecords(_ records: [UpdateRecord], includeExpired: Bool = false) -> [UpdateRecord] {
         let safe = resolvedRecords(records).map { record in
             var record = AppStoreSnapshotPolicy.display(record, observedAt: snapshot?.completedAt ?? Date())
+            record.receiptHidden = receiptHidden(record)
             if ignoredIDs.contains(record.id) {
                 record.state = .skipped
                 return record
@@ -256,13 +331,13 @@ final class UpdateModel {
             if !includeExpired, let reference = record.caskReference, !CaskCatalogCache.isFresh(reference.fetchedAt),
                let app = record.app {
                 return UpdateRecord(app: app, source: .unsupported, state: .unsupported,
-                                    detail: "Cask 目录已过期，请刷新目录或重新检查更新。")
+                                    detail: L10n.text("UpdateModel.884e61d4", "Cask 目录已过期，请刷新目录或重新检查更新。"))
             }
             // Scans omit ignored targets. Restoring them is a local operation;
             // retain the row and wait for the next explicitly requested check.
             if record.state == .skipped {
                 record.state = .unverified
-                record.detail = "尚未检查。"
+                record.detail = L10n.text("UpdateModel.8c2fcb2b", "尚未检查。")
             }
             return record
         }
@@ -276,12 +351,12 @@ final class UpdateModel {
         let byID = Dictionary(grouping: records, by: \.id)
         return skippedVersions.map { id, target in
             byID[id]?.first ?? UpdateRecord(app: nil, source: target.source, state: .versionSkipped,
-                detail: "当前检查结果中没有此项目，可在这里移除其跳过设置。", id: id, name: target.name,
+                detail: L10n.text("UpdateModel.689410a5", "当前检查结果中没有此项目，可在这里移除其跳过设置。"), id: id, name: target.name,
                 installedVersion: "", availableVersion: target.version, availableBuild: target.build)
         }
     }
     var needsCheck: Bool {
-        snapshot.map { $0.schemaVersion != ScanSnapshot.currentSchemaVersion || Date().timeIntervalSince($0.completedAt) >= 86400 } ?? true
+        snapshot.map { $0.language != L10n.language || $0.schemaVersion != ScanSnapshot.currentSchemaVersion || Date().timeIntervalSince($0.completedAt) >= 86400 } ?? true
     }
 
     init(defaults: UserDefaults = .standard, cacheURL: URL? = nil,
@@ -311,6 +386,9 @@ final class UpdateModel {
         includeFormulae = defaults.object(forKey: "includeFormulae") as? Bool ?? true
         dailyCheck = defaults.object(forKey: "dailyCheck") as? Bool ?? true
         notifyNewUpdates = defaults.bool(forKey: "notifyNewUpdates")
+        receiptRules = defaults.data(forKey: "receiptRules").flatMap {
+            try? JSONDecoder().decode([String: ReceiptRule].self, from: $0)
+        } ?? [:]
         ignoredIDs = Set(defaults.stringArray(forKey: "ignoredIDs") ?? [])
         skippedVersions = defaults.data(forKey: "skippedVersions").flatMap {
             try? JSONDecoder().decode([String: SkippedUpdate].self, from: $0)
@@ -371,7 +449,7 @@ final class UpdateModel {
         isChecking = true
         errorMessage = nil
         lastAttempt = Date()
-        progress = ScanProgress("正在准备检查…")
+        progress = ScanProgress(L10n.text("UpdateModel.3d8cb45f", "正在准备检查…"))
         var options = CheckOptions(primaryRegion: primaryRegion, includePreReleases: includePreReleases,
                                    includeFormulae: includeFormulae, ignoredIDs: ignoredIDs)
         options.matchManualCasks = matchManualCasks
@@ -383,7 +461,6 @@ final class UpdateModel {
         checkTask = Task { [weak self] in
             guard let self else { return }
             do {
-                await self.reviewReceipts()
                 try Task.checkCancellation()
                 let result = try await UpdateEngine.scan(options: scanOptions) { [weak self] progress in
                     await MainActor.run { self?.progress = progress }
@@ -392,6 +469,7 @@ final class UpdateModel {
                 let previous = self.snapshot
                 self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: self.resolvedRecords(result.records))
                 self.persistSkippedVersions()
+                self.retainReceiptRules(after: result.records)
                 self.snapshot = result
                 for info in result.records.flatMap({ $0.channelCandidates ?? [$0] }).compactMap(\.github) where info.binding.manuallySelected {
                     if let index = self.githubBindings.firstIndex(where: { $0.id == info.binding.id }) {
@@ -402,10 +480,10 @@ final class UpdateModel {
                 self.persist(result)
                 self.notifyIfNeeded(result, previous: previous)
             } catch is CancellationError {
-                self.errorMessage = "检查已取消，上次完成的结果已保留。"
+                self.errorMessage = L10n.text("UpdateModel.dcd5b2f1", "检查已取消，上次完成的结果已保留。")
             } catch { self.errorMessage = error.localizedDescription }
             self.catalogUpdatedAt = self.catalogCache.updatedAt
-            self.catalogMessage = self.snapshot?.warnings.first { $0.contains("Cask 目录") }
+            self.catalogMessage = self.snapshot?.catalogWarnings?.first
             if self.catalogMessage != nil { self.lastCatalogAttempt = Date() }
             self.finishCheck()
         }
@@ -423,16 +501,16 @@ final class UpdateModel {
 
     private func clearCatalog() {
         do { try catalogCache.clear() }
-        catch { errorMessage = "未能清除 Cask 目录缓存。\(error.localizedDescription)" }
+        catch { errorMessage = L10n.text("UpdateModel.7cccfa2b", "未能清除 Cask 目录缓存。%1$@", error.localizedDescription) }
         catalogUpdatedAt = nil
         catalogMessage = nil
         guard var updated = snapshot else { return }
         let before = updated.warnings.count
-        updated.warnings.removeAll { $0.contains("Cask 目录") }
+        updated.replaceCatalogWarnings([])
         guard before != updated.warnings.count || updated.records.contains(where: { $0.source == .caskReference }) else { return }
         updated.records = updated.records.map { record in
             guard record.source == .caskReference, let app = record.app else { return record }
-            return UpdateRecord(app: app, source: .unsupported, state: .unsupported, detail: "尚未指定更新来源。")
+            return UpdateRecord(app: app, source: .unsupported, state: .unsupported, detail: L10n.text("UpdateModel.8f69f8ac", "尚未指定更新来源。"))
         }
         snapshot = updated
         persist(updated)
@@ -445,8 +523,8 @@ final class UpdateModel {
         guard matchManualCasks, !isChecking, !isUpgrading, retryingAppStoreIDs.isEmpty else { return }
         isChecking = true
         lastCatalogAttempt = Date()
-        catalogMessage = "正在下载并核对目录…"
-        progress = ScanProgress("正在刷新 Homebrew Cask 目录…")
+        catalogMessage = L10n.text("UpdateModel.20a23bf9", "正在下载并核对目录…")
+        progress = ScanProgress(L10n.text("UpdateModel.11279dcb", "正在刷新 Homebrew Cask 目录…"))
         let candidates = (snapshot?.records ?? []).compactMap { record -> AppInfo? in
             guard record.managedComponents == nil, record.state != .skipped, !ignoredIDs.contains(record.id),
                   record.source == .caskReference || (record.source == .unsupported && record.state == .unsupported)
@@ -459,16 +537,15 @@ final class UpdateModel {
             defer { self.finishCheck() }
             guard self.matchManualCasks else { return }
             self.catalogUpdatedAt = cache.updatedAt
-            guard !Task.isCancelled else { self.catalogMessage = "已取消刷新。"; return }
-            self.catalogMessage = result.warnings.first ?? "目录已刷新，已重新匹配手动安装的应用。"
+            guard !Task.isCancelled else { self.catalogMessage = L10n.text("UpdateModel.b6ec96d3", "已取消刷新。"); return }
+            self.catalogMessage = result.warnings.first ?? L10n.text("UpdateModel.f970a43b", "目录已刷新，已重新匹配手动安装的应用。")
             if !result.warnings.isEmpty, let date = cache.updatedAt, CaskCatalogCache.isFresh(date) {
-                self.catalogMessage = "刷新失败，仍使用有效期内的目录。请稍后重试。"
+                self.catalogMessage = L10n.text("UpdateModel.ac52e4c2", "刷新失败，仍使用有效期内的目录。请稍后重试。")
                 return
             }
             guard var updated = self.snapshot else { return }
             let previous = updated
-            updated.warnings.removeAll { $0.contains("Cask 目录") }
-            updated.warnings += result.warnings
+            updated.replaceCatalogWarnings(result.warnings)
             let ids = Set(candidates.map(\.id))
             for index in updated.records.indices {
                 let record = updated.records[index]
@@ -476,7 +553,7 @@ final class UpdateModel {
                 if let replacement = result.references[record.id] { updated.records[index] = replacement }
                 else if record.source == .caskReference {
                     updated.records[index] = UpdateRecord(app: app, source: .unsupported, state: .unsupported,
-                        detail: "没有可核实的 Cask 版本参考。")
+                        detail: L10n.text("UpdateModel.60915d93", "没有可核实的 Cask 版本参考。"))
                 }
             }
             self.skippedVersions = UpdateSkipPolicy.retaining(self.skippedVersions, after: self.resolvedRecords(updated.records))
@@ -573,7 +650,7 @@ final class UpdateModel {
         guard canPerform(record) else { return }
         switch ActionResolver.action(for: record, primaryRegion: primaryRegion) {
         case .appStore(let url):
-            if !openURL(url) { errorMessage = "无法打开 App Store。" }
+            if !openURL(url) { errorMessage = L10n.text("UpdateModel.683cf46a", "无法打开 App Store。") }
         case .openApplication(let url), .microsoftAutoUpdate(let url):
             let configuration = NSWorkspace.OpenConfiguration()
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [weak self] _, error in
@@ -584,7 +661,7 @@ final class UpdateModel {
                   let target = bulkTargets(for: .sparkle).first(where: { $0.id == record.id }),
                   target.app == record.app, target.availableVersion == record.availableVersion,
                   target.availableBuild == record.availableBuild else {
-                errorMessage = "更新信息已变化，请重新检查。"
+                errorMessage = L10n.text("UpdateModel.4da17caa", "更新信息已变化，请重新检查。")
                 return
             }
             errorMessage = nil
@@ -595,14 +672,14 @@ final class UpdateModel {
                 guard let current = records.first(where: { $0.id == record.id }),
                       current.channelID == record.channelID, current.app == record.app,
                       current.availableVersion == record.availableVersion, current.state == .updateAvailable,
-                      !current.isPinned else { errorMessage = "升级信息已变化，请重新检查。"; return }
+                      !current.isPinned else { errorMessage = L10n.text("UpdateModel.3862c77a", "升级信息已变化，请重新检查。"); return }
             }
             openTerminal(for: record, command: command)
         case .extensionDownload(let url), .officialPage(let url), .customEntry(let url), .steam(let url):
-            if !openURL(url) { errorMessage = "无法打开官方更新入口。" }
+            if !openURL(url) { errorMessage = L10n.text("UpdateModel.3f4a3f39", "无法打开官方更新入口。") }
         case .manual:
-            errorMessage = record.isPinned ? "此软件包已固定版本。请在 Homebrew 中自行解除固定后再升级。"
-                : "请使用软件或软件包的官方更新工具手动检查。"
+            errorMessage = record.isPinned ? L10n.text("UpdateModel.334833fa", "此软件包已固定版本。请在 Homebrew 中自行解除固定后再升级。")
+                : L10n.text("UpdateModel.68f2fc12", "请使用软件或软件包的官方更新工具手动检查。")
         }
     }
 
@@ -618,33 +695,31 @@ final class UpdateModel {
 
     private func openTerminal(for record: UpdateRecord, command: BrewCommandPlan) {
         guard let plan = TerminalLauncher.single(command) else {
-            errorMessage = "缺少有效的 Homebrew 软件包标识，请重新检查更新。"
+            errorMessage = L10n.text("UpdateModel.271958f6", "缺少有效的 Homebrew 软件包标识，请重新检查更新。")
             return
         }
         if let app = record.app,
            NSWorkspace.shared.runningApplications.contains(where: { $0.bundleURL?.resolvingSymlinksInPath().path == app.path.resolvingSymlinksInPath().path }) {
-            errorMessage = "请先退出 \(record.name)，再通过 Homebrew 操作。"
+            errorMessage = L10n.text("UpdateModel.3d9fada0", "请先退出 %1$@，再通过 Homebrew 操作。", record.name)
             return
         }
         openTerminal(plan, targets: [record])
     }
 
     private func openTerminal(_ plan: TerminalLauncher.Plan, targets: [UpdateRecord]) {
-        noticeMessage = "正在打开终端（\(plan.title)）…"
+        noticeMessage = L10n.text("UpdateModel.037c5821", "正在打开终端（%1$@）…", plan.title)
         errorMessage = nil
         let id = UUID()
         terminalTasks[id] = targets
         Task {
             do {
                 let result = try await launchTerminal(plan)
-                noticeMessage = result == 0 ? "终端操作已完成，请重新检查更新以核实状态。" : "终端操作中止或失败，请查看终端输出。"
+                noticeMessage = result == 0 ? L10n.text("UpdateModel.956adf0e", "终端操作已完成，请重新检查更新以核实状态。") : L10n.text("UpdateModel.929a63cb", "终端操作中止或失败，请查看终端输出。")
             } catch {
                 noticeMessage = nil
-                errorMessage = "无法启动终端操作。\(error.localizedDescription)"
+                errorMessage = L10n.text("UpdateModel.ecf6b5e5", "无法启动终端操作。%1$@", error.localizedDescription)
             }
             terminalTasks[id] = nil
-            if isChecking { reviewAfterCheck = true }
-            else if !isUpgrading { await reviewReceipts() }
         }
     }
 
@@ -662,7 +737,7 @@ final class UpdateModel {
     }
 
     func canUpgrade(_ group: BulkUpgradeGroup) -> Bool {
-        guard !isChecking else { return false }
+        guard !isChecking, syncingReceiptID == nil else { return false }
         switch group {
         case .homebrew: return !installingBrew && !reviewingReceipts
         case .sparkle: return pendingSparkleBulk.isEmpty && !bulkCancelled
@@ -679,7 +754,7 @@ final class UpdateModel {
         switch group {
         case .appStore:
             guard !bulkTargets(for: .appStore).isEmpty else {
-                errorMessage = "当前没有 App Store 来源的可用更新。"; return
+                errorMessage = L10n.text("UpdateModel.413f3808", "当前没有 App Store 来源的可用更新。"); return
             }
             Task { [weak self] in
                 guard let outcome = await self?.openStoreUpdates() else { return }
@@ -704,7 +779,7 @@ final class UpdateModel {
     func confirmSparkleBulk() {
         let targets = pendingSparkleBulk
         guard !targets.isEmpty else {
-            errorMessage = "没有待升级的 Sparkle 应用，请重新检查更新。"
+            errorMessage = L10n.text("UpdateModel.099317e7", "没有待升级的 Sparkle 应用，请重新检查更新。")
             return
         }
         // Establish the session before clearing the sheet binding. Otherwise a
@@ -716,7 +791,7 @@ final class UpdateModel {
                       && old.availableBuild == new.availableBuild
               }) else {
             pendingSparkleBulk = []
-            errorMessage = "升级列表已变化，请重新确认。"
+            errorMessage = L10n.text("UpdateModel.56c088a1", "升级列表已变化，请重新确认。")
             return
         }
         runSparkleInstall(current)
@@ -743,13 +818,13 @@ final class UpdateModel {
                     bulkSession?.items[retry] = item
                 } else { bulkSession?.items.append(item) }
             }
-            upgradingName = "Sparkle 批量升级"
+            upgradingName = L10n.text("UpdateModel.063041e2", "Sparkle 批量升级")
             return
         }
         sparkleQueue = jobs
         bulkCancelled = false
         isUpgrading = true
-        upgradingName = targets.count == 1 ? targets[0].name : "Sparkle 批量升级"
+        upgradingName = targets.count == 1 ? targets[0].name : L10n.text("UpdateModel.063041e2", "Sparkle 批量升级")
         bulkSession = BulkUpgradeSession(group: .sparkle, items: newItems)
         Task { [weak self] in
             guard let self else { return }
@@ -761,16 +836,13 @@ final class UpdateModel {
                 guard let index = self.bulkSession?.items.firstIndex(where: { $0.id == record.id }) else { continue }
                 guard let app = record.app, let feed = app.feedURL else {
                     self.bulkSession?.items[index].state = .skipped
-                    self.bulkSession?.items[index].message = "缺少 Sparkle 更新源"
+                    self.bulkSession?.items[index].message = L10n.text("UpdateModel.e81b4203", "缺少 Sparkle 更新源")
                     continue
                 }
                 self.bulkSession?.items[index].state = .running
-                self.bulkSession?.items[index].phase = "准备中"
-                var ticket: CaskReceiptTicket?
-                if app.teamIdentifier != nil, !record.caskNames.isEmpty {
-                    ticket = await Task.detached(priority: .utility) { CaskReceiptTicket.capture(record) }.value
-                }
-                let outcome = await self.installSparkle(app, feed, job.prereleases) { [weak self] update in
+                self.bulkSession?.items[index].phase = L10n.text("UpdateModel.b53be099", "准备中")
+                let target = SparkleTarget(version: record.availableVersion, build: record.availableBuild)
+                let outcome = await self.installSparkle(app, feed, job.prereleases, target) { [weak self] update in
                     guard let self, self.bulkSession?.items.indices.contains(index) == true,
                           self.bulkSession?.items[index].id == record.id else { return }
                     self.bulkSession?.items[index].apply(update)
@@ -779,16 +851,12 @@ final class UpdateModel {
                 self.bulkSession?.items[index].message = outcome.message
                 if outcome.succeeded {
                     self.bulkSession?.items[index].fraction = 1
-                    if let ticket, let confirmed = await Task.detached(priority: .utility, operation: { ticket.confirmed() }).value {
-                        self.receipts.removeAll { $0.app.id == confirmed.app.id }
-                        self.receipts.append(confirmed)
-                    }
                 }
             }
             if var session = self.bulkSession {
                 for index in session.items.indices where session.items[index].state == .waiting {
                     session.items[index].state = .skipped
-                    session.items[index].message = "未执行"
+                    session.items[index].message = L10n.text("UpdateModel.231fe220", "未执行")
                 }
                 session.isFinished = true
                 self.bulkSession = session
@@ -828,7 +896,7 @@ final class UpdateModel {
         else { rules.append(updated) }
         customRules = rules
         persistCustomRules()
-        noticeMessage = "已保存自定义来源「\(updated.displayName)」，正在重新检查。"
+        noticeMessage = L10n.text("UpdateModel.22d32790", "已保存自定义来源「%1$@」，正在重新检查。", updated.displayName)
         checkNow()
     }
 
@@ -836,7 +904,7 @@ final class UpdateModel {
         guard canEditRule(rule) else { return }
         customRules.removeAll { $0.id == rule.id }
         persistCustomRules()
-        noticeMessage = "已移除自定义来源「\(rule.displayName)」。"
+        noticeMessage = L10n.text("UpdateModel.5c9642bf", "已移除自定义来源「%1$@」。", rule.displayName)
         checkNow()
     }
 
@@ -852,14 +920,14 @@ final class UpdateModel {
     func copyCustomRule(_ rule: CustomSourceRule) -> CustomSourceRule {
         var copy = rule
         copy.id = UUID().uuidString
-        copy.name = rule.displayName + " 副本"
+        copy.name = rule.displayName + L10n.text("UpdateModel.6ded4e17", " 副本")
         copy.updatedAt = Date()
         return copy
     }
 
     private func persistCustomRules() {
         do { defaults.set(try JSONEncoder().encode(customRules), forKey: "customSourceRules") }
-        catch { errorMessage = "自定义来源设置未能保存：\(error.localizedDescription)" }
+        catch { errorMessage = L10n.text("UpdateModel.21624663", "自定义来源设置未能保存：%1$@", error.localizedDescription) }
     }
 
     // MARK: - Scan locations (UpPear 1.3)
@@ -867,12 +935,12 @@ final class UpdateModel {
     func addAppLocation(_ entry: AppLocationEntry) {
         var entries = appLocations
         guard !entries.contains(where: { $0.resolvedURL() == entry.resolvedURL() || $0.path == entry.path }) else {
-            errorMessage = "这个位置已经添加过了。"; return
+            errorMessage = L10n.text("UpdateModel.d2861a1f", "这个位置已经添加过了。"); return
         }
         entries.append(entry)
         appLocations = entries
         persistAppLocations()
-        noticeMessage = "已添加扫描位置：\(entry.path)，正在重新检查。"
+        noticeMessage = L10n.text("UpdateModel.2218a765", "已添加扫描位置：%1$@，正在重新检查。", entry.path)
         checkNow()
     }
 
@@ -891,7 +959,7 @@ final class UpdateModel {
 
     private func persistAppLocations() {
         do { defaults.set(try JSONEncoder().encode(appLocations), forKey: "appLocations") }
-        catch { errorMessage = "扫描位置设置未能保存：\(error.localizedDescription)" }
+        catch { errorMessage = L10n.text("UpdateModel.53fbfc82", "扫描位置设置未能保存：%1$@", error.localizedDescription) }
     }
 
     func githubBinding(for app: AppInfo) -> GitHubSourceBinding? {
@@ -918,7 +986,7 @@ final class UpdateModel {
 
     private func persistGitHubBindings() {
         do { defaults.set(try JSONEncoder().encode(githubBindings), forKey: "githubSourceBindings") }
-        catch { errorMessage = "GitHub 来源设置未能保存：\(error.localizedDescription)" }
+        catch { errorMessage = L10n.text("UpdateModel.f7d97e57", "GitHub 来源设置未能保存：%1$@", error.localizedDescription) }
     }
 
     func icon(for record: UpdateRecord) -> NSImage {
@@ -934,7 +1002,7 @@ final class UpdateModel {
         Task {
             do {
                 notifyNewUpdates = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-                if !notifyNewUpdates { errorMessage = "通知尚未获准，可在系统设置中允许 UpPear 通知。" }
+                if !notifyNewUpdates { errorMessage = L10n.text("UpdateModel.8001bcaf", "通知尚未获准，可在系统设置中允许 UpPear 通知。") }
             } catch { notifyNewUpdates = false; errorMessage = error.localizedDescription }
         }
     }
@@ -945,7 +1013,7 @@ final class UpdateModel {
             else { try SMAppService.mainApp.unregister() }
             loginEnabled = SMAppService.mainApp.status == .enabled
             if SMAppService.mainApp.status == .requiresApproval {
-                errorMessage = "请在系统设置的登录项中允许 UpPear。"
+                errorMessage = L10n.text("UpdateModel.4d7fba39", "请在系统设置的登录项中允许 UpPear。")
                 SMAppService.openSystemSettingsLoginItems()
             }
         } catch { loginEnabled = SMAppService.mainApp.status == .enabled; errorMessage = error.localizedDescription }
@@ -957,12 +1025,12 @@ final class UpdateModel {
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
             try encoder.encode(snapshot).write(to: cacheURL, options: .atomic)
-        } catch { errorMessage = "检查已完成，但结果未能保存：\(error.localizedDescription)" }
+        } catch { errorMessage = L10n.text("UpdateModel.5637c88b", "检查已完成，但结果未能保存：%1$@", error.localizedDescription) }
     }
 
     private func persistSkippedVersions() {
         do { defaults.set(try JSONEncoder().encode(skippedVersions), forKey: "skippedVersions") }
-        catch { errorMessage = "跳过设置未能保存：\(error.localizedDescription)" }
+        catch { errorMessage = L10n.text("UpdateModel.9b862f85", "跳过设置未能保存：%1$@", error.localizedDescription) }
     }
 
     private func notifyIfNeeded(_ result: ScanSnapshot, previous: ScanSnapshot?) {
@@ -974,8 +1042,8 @@ final class UpdateModel {
             .filter { $0.state == .updateAvailable && !seen.contains(fingerprint($0)) }
         guard !newUpdates.isEmpty else { return }
         let content = UNMutableNotificationContent()
-        content.title = "UpPear 发现 \(newUpdates.count) 个新更新"
-        content.body = newUpdates.prefix(3).map(\.name).joined(separator: "、") + (newUpdates.count > 3 ? "等" : "")
+        content.title = L10n.count("UpdateModel.30a65ada", "UpPear 发现 %lld 个新更新", newUpdates.count)
+        content.body = ListFormatter.localizedString(byJoining: newUpdates.prefix(3).map(\.name)) + (newUpdates.count > 3 ? " …" : "")
         content.sound = .default
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "new-updates", content: content, trigger: nil))
     }

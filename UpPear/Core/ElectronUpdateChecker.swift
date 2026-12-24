@@ -76,7 +76,7 @@ enum ElectronUpdateChecker {
             if let minimum {
                 guard ReleaseVersion.normalized(minimum) != nil else { throw SourceError.invalidManifest }
                 if ReleaseVersion.newer(minimum, than: platform.darwin) {
-                    result.state = .incompatible; result.detail = "所选频道需要更新的 macOS。"; return result
+                    result.state = .incompatible; result.detail = L10n.text("ElectronUpdateChecker.e45690de", "所选频道需要更新的 macOS。"); return result
                 }
             }
             var files = manifest["files"] as? [[String: Any]] ?? []
@@ -91,25 +91,25 @@ enum ElectronUpdateChecker {
                 return artifact
             }
             guard let artifact = compatible.first else {
-                result.detail = "清单没有可核实的 macOS \(platform.architecture) 安装产物（含 sha512）。请在应用内检查。"; return result
+                result.detail = L10n.text("ElectronUpdateChecker.9c3a74e3", "清单没有可核实的 macOS %1$@ 安装产物（含 sha512）。请在应用内检查。", platform.architecture); return result
             }
             result.electron?.artifactURL = artifact
             if let rawStaging = manifest["stagingPercentage"] {
                 guard let staging = Double(String(describing: rawStaging)), (0...100).contains(staging) else { throw SourceError.invalidManifest }
                 if staging < 100 {
-                    result.detail = "分批发布中（\(staging.formatted())%），请在应用内确认更新。"; return result
+                    result.detail = L10n.text("ElectronUpdateChecker.a439c75b", "分批发布中（%1$@%%），请在应用内确认更新。", staging.formatted()); return result
                 }
             }
             guard let installed = ReleaseVersion.normalized(app.appVersion) else {
-                result.detail = "当前安装版本无法与该频道的版本比较。"; return result
+                result.detail = L10n.text("ElectronUpdateChecker.cd5b47c2", "当前安装版本无法与该频道的版本比较。"); return result
             }
             result.state = ReleaseVersion.newer(version, than: installed) ? .updateAvailable : .current
-            result.detail = "依据应用内标准配置检查 \(configuration.channel) 频道；由应用自身验证签名并安装。"
+            result.detail = L10n.text("ElectronUpdateChecker.30e37ddb", "依据应用内标准配置检查 %1$@ 频道；由应用自身验证签名并安装。", configuration.channel)
             if ReleaseVersion.newer(installed, than: version) {
-                result.state = .unverified; result.detail = "所选频道版本低于当前安装版本，未建议回退；请核实来源或稍后重试。"
+                result.state = .unverified; result.detail = L10n.text("ElectronUpdateChecker.19de05c1", "所选频道版本低于当前安装版本，未建议回退；请核实来源或稍后重试。")
             }
         } catch {
-            result.state = .failed; result.detail = "Electron 更新检查未完成：\(error.localizedDescription)"
+            result.state = .failed; result.detail = L10n.text("ElectronUpdateChecker.f4f735ee", "Electron 更新检查未完成：%1$@", error.localizedDescription)
         }
         return result
     }
