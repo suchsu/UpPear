@@ -10,7 +10,7 @@ UpPear is a native macOS app. It brings updates from the App Store, Homebrew, in
 
 [Download stable release](https://github.com/suchsu/UpPear/releases/latest) · [All releases and changelogs](https://github.com/suchsu/UpPear/releases)
 
-Requires **macOS 14 or later**. The same installer supports both Apple Silicon and Intel Macs.
+Requires **macOS 14 or later**. The same installer supports both Apple Silicon and Intel Macs. UpPear 3.0.0 supports 14 languages and follows your system language.
 
 ## Getting started
 
@@ -20,23 +20,19 @@ Requires **macOS 14 or later**. The same installer supports both Apple Silicon a
 
 If you have UpPear 1.2.0 or later installed, choose “Check for UpPear Updates…” from the menu bar. For earlier versions, install manually.
 
-## New in 3.0.0
+## Which channel should I use if an app has two?
 
-The interface follows your system language. The app and guides support 14 languages. Switching channels immediately changes the group, target version and update action.
+An app installed with Homebrew may also have its own updater. UpPear lists it once. Leave the choice on automatic or click the channel name to pick a source. UpPear remembers your choice even if the source is temporarily unavailable.
 
-**Homebrew record out of date**
+If you choose the app’s built-in Sparkle updater, UpPear skips the corresponding Cask during batch upgrades. If the Cask contains multiple apps, it skips the entire Cask. This leaves Homebrew commands you run yourself unaffected.
 
-Compare the app version, latest Cask for this Mac and existing Homebrew record in the list. Choose **Sync Record** and confirm only if the app matches. UpPear writes the full Cask version, such as 2.20.6.2652 for an app showing 2.20.6 (2652). It never reinstalls the app. A changed target requires a new confirmation.
+## Why does an up-to-date app need a record sync?
 
-For third-party taps, UpPear reads the local tap and supports single-app Casks whose version and installation method it can verify. Check the source and full version before confirming. UpPear never changes Homebrew’s trust settings.
+When an app updates itself, Homebrew may still have the old version on file. UpPear lists these reminders separately and excludes them from the update count and batch upgrades.
 
-Sync reminders are separate from updates and batch upgrades. Use the row menu or details to skip this Cask version or mute sync reminders for the app. Restore them under Ignored & Skipped. Neither choice disables updates.
+Choose **Sync Record** to compare the installed app, the available Cask and the old record. Once you confirm the versions match, UpPear can sync the record without reinstalling the app. For third-party taps, it supports only single-app Casks whose version and installation method it can verify. Your Homebrew trust settings stay unchanged.
 
-## Choose an update channel
-
-When an app has multiple sources, it appears only once in the list. Click the channel name, or choose “Update Channel” from “More Actions” to see available sources and supported configuration options. UpPear remembers your choice. If the selected source is temporarily unavailable, your preference is retained, so you can retry later or switch back to “Automatic”.
-
-For example, an app installed with Homebrew may also bundle Sparkle. If you select Sparkle, UpPear excludes the matching Cask from Homebrew batch upgrades. If a Cask contains multiple apps, the entire Cask is excluded. This choice only affects upgrades initiated by UpPear.
+You can skip a single sync or mute reminders for the app from the row menu. You’ll still receive app updates. Restore sync reminders under Ignored & Skipped.
 
 ## How different types of software are updated
 
