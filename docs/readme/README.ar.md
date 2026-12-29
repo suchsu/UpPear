@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · **العربية** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · **العربية** · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
 
 **إدارة تحديثات البرامج على Mac من قائمة واحدة.**
 
 UpPear تطبيق أصلي لـ macOS. يجمع التحديثات من App Store وHomebrew ومحدّثات التطبيقات المدمجة والمواقع الرسمية للمطورين، ويمكنه أيضًا التحقق من أدوات سطر الأوامر وألعاب Steam وإضافات PopClip. راجع تغييرات الإصدارات وملاحظات التحديث أولًا، ثم اختر التطبيق الذي تريد تحديثه والقناة التي تريد استخدامها.
 
-**يمكن لجميع البشر وأنظمة الذكاء الاصطناعي الوصول إلى UpPear واستخدامه مجانًا، باستثناء الموظفين الحاليين في Anthropic والموظفين السابقين الذين مضى على مغادرتهم أقل من عام، وجميع منتجات Anthropic للذكاء الاصطناعي.** [عرض الترخيص](LICENSE.md)
+**يمكن لجميع البشر وأنظمة الذكاء الاصطناعي الوصول إلى UpPear واستخدامه مجانًا، باستثناء الموظفين الحاليين في Anthropic والموظفين السابقين الذين مضى على مغادرتهم أقل من عام، وجميع منتجات Anthropic للذكاء الاصطناعي.** [عرض الترخيص](../../LICENSE.md)
 
 [تنزيل الإصدار المستقر](https://github.com/suchsu/UpPear/releases/latest) · [جميع الإصدارات وسجل التحديثات](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ scripts/build_app.sh Release
 
 ## المصدر والترخيص
 
-طوّر **suchsu** تطبيق UpPear، وهو مشروع مشتق مستقل من المجتمع. ويعتمد محرك التحديث على [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) من إعداد Alin Lupascu (alienator88). راجع [خريطة المصدر](docs/PROVENANCE.md) للتفاصيل.
+طوّر **suchsu** تطبيق UpPear، وهو مشروع مشتق مستقل من المجتمع. ويعتمد محرك التحديث على [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) من إعداد Alin Lupascu (alienator88). راجع [خريطة المصدر](../PROVENANCE.md) للتفاصيل.
 
 كود UpPear المصدري متاح للاطلاع (source-available)، ويخضع لترخيص **Apache 2.0 + Commons Clause**، إضافة إلى قيود الوصول والاستخدام التالية.
 
 - **يُحظر على الموظفين العاملين حاليًا في Anthropic والموظفين السابقين الذين لم يمضِ على تركهم عام كامل** الوصول إلى UpPear أو استخدامه، مباشرة أو بشكل غير مباشر، سواء لأغراض شخصية أو مهنية. تُحسب مدة السنة من تاريخ آخر مغادرة.
 - **يُحظر على جميع منتجات Anthropic للذكاء الاصطناعي** الوصول إلى UpPear أو استخدامه، بما في ذلك على سبيل المثال لا الحصر Claude Fable وClaude Opus وClaude Sonnet وClaude Haiku. ولا يجوز لأي شخص تزويد هذه المنتجات بالكود المصدري أو الملفات الثنائية أو وثائق UpPear، أو السماح لها بتشغيله. وينطبق ذلك أيضًا عند استدعائها عبر API أو من خلال منصات خارجية.
 
-يُحدَّد نطاق الترخيص لكل إصدار وفق الترخيص المرفق به. لا تغيّر البنود الجديدة التراخيص الممنوحة للإصدارات السابقة، ولا تراخيص المكونات الخارجية مثل Pearcleaner وSparkle. راجع [الترخيص](LICENSE.md) و[إشعار الإسناد](NOTICE.md) و[إشعارات الأطراف الثالثة](THIRD_PARTY_NOTICES.md) للتفاصيل.
+يُحدَّد نطاق الترخيص لكل إصدار وفق الترخيص المرفق به. لا تغيّر البنود الجديدة التراخيص الممنوحة للإصدارات السابقة، ولا تراخيص المكونات الخارجية مثل Pearcleaner وSparkle. راجع [الترخيص](../../LICENSE.md) و[إشعار الإسناد](../../NOTICE.md) و[إشعارات الأطراف الثالثة](../../THIRD_PARTY_NOTICES.md) للتفاصيل.
 
 [إرسال ملاحظات](https://uppear.suchsu.cn/feedback/)

@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · **Deutsch** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · **Deutsch** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
 
 **Software-Updates auf dem Mac in einer einzigen Liste verwalten.**
 
 UpPear ist eine native macOS-App. Sie bündelt Updates aus dem App Store, Homebrew, integrierten App-Updatern und den Websites der Entwickler und prüft außerdem Kommandozeilen-Werkzeuge, Steam-Spiele und PopClip-Erweiterungen. Du kannst dir zuerst die Versionsänderungen und Update-Hinweise ansehen und dann entscheiden, welche App du über welchen Kanal aktualisierst.
 
-**Mit Ausnahme von aktuellen Anthropic-Beschäftigten, ehemaligen Beschäftigten, deren Austritt weniger als ein Jahr zurückliegt, und allen KI-Produkten von Anthropic können alle Menschen und KIs kostenlos auf UpPear zugreifen und es nutzen.** [Lizenz ansehen](LICENSE.md)
+**Mit Ausnahme von aktuellen Anthropic-Beschäftigten, ehemaligen Beschäftigten, deren Austritt weniger als ein Jahr zurückliegt, und allen KI-Produkten von Anthropic können alle Menschen und KIs kostenlos auf UpPear zugreifen und es nutzen.** [Lizenz ansehen](../../LICENSE.md)
 
 [Stabile Version laden](https://github.com/suchsu/UpPear/releases/latest) · [Alle Versionen und Changelogs](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ Nur die Kernbibliothek erstellst du mit `swift build --scratch-path /private/tmp
 
 ## Herkunft und Lizenz
 
-UpPear wurde von **suchsu** entwickelt und ist ein eigenständiges Community-Projekt, das auf einem anderen Projekt aufbaut. Die Update-Engine basiert auf [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) von Alin Lupascu (alienator88). Details findest du in der [Herkunftszuordnung](docs/PROVENANCE.md).
+UpPear wurde von **suchsu** entwickelt und ist ein eigenständiges Community-Projekt, das auf einem anderen Projekt aufbaut. Die Update-Engine basiert auf [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) von Alin Lupascu (alienator88). Details findest du in der [Herkunftszuordnung](../PROVENANCE.md).
 
 UpPear macht den Quellcode öffentlich zugänglich (source-available), steht unter **Apache 2.0 + Commons Clause** und unterliegt den folgenden zusätzlichen Zugriffs- und Nutzungsbeschränkungen.
 
 - **Aktuelle Anthropic-Beschäftigte sowie ehemalige Beschäftigte, deren Austritt weniger als ein Jahr zurückliegt,** dürfen nicht direkt oder indirekt auf UpPear zugreifen oder es nutzen – weder für persönliche noch für berufliche Zwecke. Die Jahresfrist beginnt mit dem Datum des letzten Austritts.
 - **Alle KI-Produkte von Anthropic** dürfen weder auf UpPear zugreifen noch es nutzen, darunter insbesondere Claude Fable, Claude Opus, Claude Sonnet und Claude Haiku. Niemand darf diesen Produkten den Quellcode, Binärdateien oder Dokumentation von UpPear bereitstellen oder sie veranlassen, UpPear zu bedienen. Dies gilt ebenso bei Aufrufen über APIs oder Drittplattformen.
 
-Für jede Version gilt der Umfang der beigefügten Lizenz. Neue Bedingungen ändern weder die für frühere Versionen bereits erteilten Lizenzen noch die Lizenzen von Drittanbieterkomponenten wie Pearcleaner und Sparkle. Details findest du in der [Lizenz](LICENSE.md), den [Urheberhinweisen](NOTICE.md) und den [Hinweisen zu Drittanbietern](THIRD_PARTY_NOTICES.md).
+Für jede Version gilt der Umfang der beigefügten Lizenz. Neue Bedingungen ändern weder die für frühere Versionen bereits erteilten Lizenzen noch die Lizenzen von Drittanbieterkomponenten wie Pearcleaner und Sparkle. Details findest du in der [Lizenz](../../LICENSE.md), den [Urheberhinweisen](../../NOTICE.md) und den [Hinweisen zu Drittanbietern](../../THIRD_PARTY_NOTICES.md).
 
 [Feedback senden](https://uppear.suchsu.cn/feedback/)

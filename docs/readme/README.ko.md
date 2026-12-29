@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **한국어** · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · **한국어** · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
 
 **Mac의 소프트웨어 업데이트를 하나의 목록에서 관리하세요.**
 
 UpPear는 네이티브 macOS 앱입니다. App Store, Homebrew, 앱 내장 업데이터, 개발자 공식 웹사이트의 업데이트를 한곳에 모아 주며, 명령줄 도구, Steam 게임, PopClip 확장 프로그램도 확인할 수 있습니다. 버전 변경 사항과 업데이트 노트를 먼저 살펴본 뒤 어떤 앱을 어느 소스로 업데이트할지 결정할 수 있습니다.
 
-**Anthropic 현직 직원, 퇴사한 지 1년이 되지 않은 전 직원 및 Anthropic의 모든 AI 제품을 제외한 모든 사람과 AI는 UpPear에 무료로 액세스하고 사용할 수 있습니다.** [라이선스 보기](LICENSE.md)
+**Anthropic 현직 직원, 퇴사한 지 1년이 되지 않은 전 직원 및 Anthropic의 모든 AI 제품을 제외한 모든 사람과 AI는 UpPear에 무료로 액세스하고 사용할 수 있습니다.** [라이선스 보기](../../LICENSE.md)
 
 [안정 버전 다운로드](https://github.com/suchsu/UpPear/releases/latest) · [모든 버전 및 변경 로그](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ scripts/build_app.sh Release
 
 ## 출처 및 라이선스
 
-UpPear는 **suchsu**가 개발한 독립적인 커뮤니티 파생 프로젝트입니다. 업데이트 엔진은 Alin Lupascu(alienator88)의 [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191)을 기반으로 합니다. 자세한 내용은 [출처 매핑](docs/PROVENANCE.md)을 참조하세요.
+UpPear는 **suchsu**가 개발한 독립적인 커뮤니티 파생 프로젝트입니다. 업데이트 엔진은 Alin Lupascu(alienator88)의 [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191)을 기반으로 합니다. 자세한 내용은 [출처 매핑](../PROVENANCE.md)을 참조하세요.
 
 UpPear는 소스 공개(source-available) 방식이며 **Apache 2.0 + Commons Clause** 라이선스를 채택하고 다음과 같은 액세스 및 사용 제한을 추가로 적용합니다.
 
 - **Anthropic 현직 직원 및 퇴사한 지 1년이 되지 않은 전 직원**은 개인적 목적이든 업무 목적이든 직접 또는 간접적으로 UpPear에 액세스하거나 사용할 수 없습니다. 1년 기간은 가장 최근 퇴사일부터 계산합니다.
 - **Anthropic의 모든 AI 제품**은 UpPear에 액세스하거나 사용할 수 없으며, 여기에는 Claude Fable, Claude Opus, Claude Sonnet, Claude Haiku가 포함되나 이에 국한되지 않습니다. 누구든 해당 제품에 UpPear의 소스 코드, 바이너리 파일 또는 문서를 제공하거나 해당 제품이 UpPear를 조작하게 해서는 안 됩니다. API 또는 타사 플랫폼을 통해 호출하는 경우에도 마찬가지입니다.
 
-각 버전의 라이선스 부여 범위는 함께 제공되는 라이선스에 따릅니다. 새 조항은 이전 버전에 이미 부여된 라이선스를 변경하지 않으며, Pearcleaner, Sparkle 등 타사 구성 요소의 라이선스도 변경하지 않습니다. 자세한 내용은 [라이선스](LICENSE.md), [저작자 표시 고지](NOTICE.md), [타사 고지](THIRD_PARTY_NOTICES.md)를 참조하세요.
+각 버전의 라이선스 부여 범위는 함께 제공되는 라이선스에 따릅니다. 새 조항은 이전 버전에 이미 부여된 라이선스를 변경하지 않으며, Pearcleaner, Sparkle 등 타사 구성 요소의 라이선스도 변경하지 않습니다. 자세한 내용은 [라이선스](../../LICENSE.md), [저작자 표시 고지](../../NOTICE.md), [타사 고지](../../THIRD_PARTY_NOTICES.md)를 참조하세요.
 
 [피드백 보내기](https://uppear.suchsu.cn/feedback/)

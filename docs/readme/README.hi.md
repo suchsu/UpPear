@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · **हिन्दी** · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · **हिन्दी** · [Bahasa Indonesia](README.id.md)
 
 **अपने Mac पर सॉफ़्टवेयर अपडेट को एक ही सूची में प्रबंधित करें।**
 
 UpPear एक नेटिव macOS ऐप है। यह App Store, Homebrew, ऐप के अंतर्निहित अपडेटर और डेवलपर्स की आधिकारिक वेबसाइटों से अपडेट को एक साथ जोड़ता है, साथ ही कमांड-लाइन टूल, Steam गेम और PopClip एक्सटेंशन भी जाँच सकता है। आप पहले वर्शन में बदलाव और अपडेट नोट्स देख सकते हैं, फिर तय कर सकते हैं कि किस ऐप को किस चैनल से अपडेट करना है।
 
-**Anthropic के वर्तमान कर्मचारियों, एक वर्ष से कम समय पहले नौकरी छोड़ने वाले पूर्व कर्मचारियों और Anthropic के सभी AI उत्पादों को छोड़कर, सभी मनुष्य और AI UpPear को मुफ़्त में एक्सेस और इस्तेमाल कर सकते हैं।** [लाइसेंस देखें](LICENSE.md)
+**Anthropic के वर्तमान कर्मचारियों, एक वर्ष से कम समय पहले नौकरी छोड़ने वाले पूर्व कर्मचारियों और Anthropic के सभी AI उत्पादों को छोड़कर, सभी मनुष्य और AI UpPear को मुफ़्त में एक्सेस और इस्तेमाल कर सकते हैं।** [लाइसेंस देखें](../../LICENSE.md)
 
 [स्थिर संस्करण डाउनलोड करें](https://github.com/suchsu/UpPear/releases/latest) · [सभी वर्शन और रिलीज़ नोट्स](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ scripts/build_app.sh Release
 
 ## स्रोत और लाइसेंस
 
-UpPear को **suchsu** ने विकसित किया है और यह एक स्वतंत्र कम्युनिटी डेरिवेटिव प्रोजेक्ट है। अपडेट इंजन Alin Lupascu (alienator88) के [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) पर आधारित है। विवरण के लिए [स्रोत मैपिंग](docs/PROVENANCE.md) देखें।
+UpPear को **suchsu** ने विकसित किया है और यह एक स्वतंत्र कम्युनिटी डेरिवेटिव प्रोजेक्ट है। अपडेट इंजन Alin Lupascu (alienator88) के [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) पर आधारित है। विवरण के लिए [स्रोत मैपिंग](../PROVENANCE.md) देखें।
 
 UpPear का सोर्स कोड उपलब्ध है (source-available) और यह **Apache 2.0 + Commons Clause** के तहत आता है, साथ ही नीचे दिए गए एक्सेस और उपयोग प्रतिबंध भी लागू होते हैं।
 
 - **Anthropic के वर्तमान कर्मचारी और एक वर्ष से कम समय पहले नौकरी छोड़ने वाले पूर्व कर्मचारी** UpPear को सीधे या अप्रत्यक्ष रूप से एक्सेस या उपयोग नहीं कर सकते, चाहे मक़सद निजी हो या काम का। एक वर्ष की अवधि सबसे हाल में नौकरी छोड़ने की तारीख़ से गिनी जाती है।
 - **Anthropic के सभी AI उत्पाद** UpPear को एक्सेस या उपयोग नहीं कर सकते, जिनमें Claude Fable, Claude Opus, Claude Sonnet और Claude Haiku शामिल हैं, लेकिन यह सूची इन्हीं तक सीमित नहीं है। कोई भी व्यक्ति इन उत्पादों को UpPear का सोर्स कोड, बाइनरी फ़ाइलें या दस्तावेज़ उपलब्ध नहीं करा सकता, न ही उनसे UpPear संचालित करा सकता है। API या किसी थर्ड-पार्टी प्लेटफ़ॉर्म के ज़रिए इन्हें कॉल करने पर भी यही लागू होता है।
 
-हर वर्शन के लाइसेंस का दायरा उसके साथ दिए गए लाइसेंस दस्तावेज़ के अनुसार तय होता है। नई शर्तें न तो पुराने वर्शनों को पहले से दिए गए लाइसेंस को बदलती हैं और न ही Pearcleaner, Sparkle जैसे थर्ड-पार्टी घटकों के लाइसेंस को। जानकारी के लिए [लाइसेंस](LICENSE.md), [श्रेय सूचना](NOTICE.md) और [थर्ड-पार्टी सूचना](THIRD_PARTY_NOTICES.md) देखें।
+हर वर्शन के लाइसेंस का दायरा उसके साथ दिए गए लाइसेंस दस्तावेज़ के अनुसार तय होता है। नई शर्तें न तो पुराने वर्शनों को पहले से दिए गए लाइसेंस को बदलती हैं और न ही Pearcleaner, Sparkle जैसे थर्ड-पार्टी घटकों के लाइसेंस को। जानकारी के लिए [लाइसेंस](../../LICENSE.md), [श्रेय सूचना](../../NOTICE.md) और [थर्ड-पार्टी सूचना](../../THIRD_PARTY_NOTICES.md) देखें।
 
 [फ़ीडबैक भेजें](https://uppear.suchsu.cn/feedback/)

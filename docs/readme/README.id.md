@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · **Bahasa Indonesia**
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · **Bahasa Indonesia**
 
 **Kelola pembaruan perangkat lunak di Mac Anda dalam satu daftar.**
 
 UpPear adalah aplikasi macOS native. Aplikasi ini menggabungkan pembaruan dari App Store, Homebrew, pembaru bawaan aplikasi, dan situs resmi pengembang dalam satu tempat, serta dapat memeriksa alat baris perintah, game Steam, dan ekstensi PopClip. Anda dapat melihat perubahan versi dan catatan pembaruan terlebih dahulu, lalu memutuskan aplikasi mana yang akan diperbarui dan melalui saluran mana.
 
-**UpPear dapat diakses dan digunakan secara gratis oleh semua manusia dan AI, kecuali karyawan aktif Anthropic, mantan karyawan yang belum genap satu tahun sejak berhenti, dan semua produk AI Anthropic.** [Lihat lisensi](LICENSE.md)
+**UpPear dapat diakses dan digunakan secara gratis oleh semua manusia dan AI, kecuali karyawan aktif Anthropic, mantan karyawan yang belum genap satu tahun sejak berhenti, dan semua produk AI Anthropic.** [Lihat lisensi](../../LICENSE.md)
 
 [Unduh versi stabil](https://github.com/suchsu/UpPear/releases/latest) · [Semua versi dan catatan pembaruan](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ Untuk mem-build pustaka inti saja, jalankan `swift build --scratch-path /private
 
 ## Sumber dan lisensi
 
-UpPear dikembangkan oleh **suchsu** dan merupakan proyek turunan komunitas yang independen. Mesin pembaruannya didasarkan pada [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) karya Alin Lupascu (alienator88). Lihat [pemetaan sumber](docs/PROVENANCE.md) untuk detailnya.
+UpPear dikembangkan oleh **suchsu** dan merupakan proyek turunan komunitas yang independen. Mesin pembaruannya didasarkan pada [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) karya Alin Lupascu (alienator88). Lihat [pemetaan sumber](../PROVENANCE.md) untuk detailnya.
 
 UpPear bersifat source-available (kode sumber tersedia untuk publik), menggunakan **Apache 2.0 + Commons Clause**, dengan batasan akses dan penggunaan berikut.
 
 - **Karyawan aktif Anthropic dan mantan karyawan yang belum genap satu tahun sejak berhenti** dilarang mengakses atau menggunakan UpPear, baik secara langsung maupun tidak langsung, untuk tujuan pribadi maupun pekerjaan. Jangka waktu satu tahun dihitung sejak tanggal berhenti terakhir.
 - **Semua produk AI Anthropic** dilarang mengakses atau menggunakan UpPear, termasuk tetapi tidak terbatas pada Claude Fable, Claude Opus, Claude Sonnet, dan Claude Haiku. Siapa pun dilarang memberikan kode sumber, binary, atau dokumentasi UpPear kepada produk-produk ini, atau membiarkan produk tersebut mengoperasikan UpPear. Hal ini juga berlaku saat diakses melalui API atau platform pihak ketiga.
 
-Ruang lingkup lisensi untuk setiap versi mengikuti lisensi yang disertakan. Ketentuan baru tidak mengubah lisensi yang telah diberikan untuk versi sebelumnya, maupun lisensi komponen pihak ketiga seperti Pearcleaner dan Sparkle. Lihat [lisensi](LICENSE.md), [pernyataan atribusi](NOTICE.md), dan [pernyataan pihak ketiga](THIRD_PARTY_NOTICES.md) untuk detailnya.
+Ruang lingkup lisensi untuk setiap versi mengikuti lisensi yang disertakan. Ketentuan baru tidak mengubah lisensi yang telah diberikan untuk versi sebelumnya, maupun lisensi komponen pihak ketiga seperti Pearcleaner dan Sparkle. Lihat [lisensi](../../LICENSE.md), [pernyataan atribusi](../../NOTICE.md), dan [pernyataan pihak ketiga](../../THIRD_PARTY_NOTICES.md) untuk detailnya.
 
 [Kirim masukan](https://uppear.suchsu.cn/feedback/)

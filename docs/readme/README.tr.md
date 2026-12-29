@@ -1,12 +1,12 @@
 # UpPear
 
-[简体中文](README.zh-CN.md) · [English](README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · **Türkçe** · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · [English](../../README.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · **Türkçe** · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
 
 **Mac'inizdeki yazılım güncellemelerini tek bir listeden yönetin.**
 
 UpPear yerel bir macOS uygulamasıdır. App Store, Homebrew, uygulamaların kendi güncelleyicileri ve geliştiricilerin resmî web sitelerinden gelen güncellemeleri tek yerde toplar; ayrıca komut satırı araçlarını, Steam oyunlarını ve PopClip uzantılarını da denetleyebilir. Hangi uygulamayı hangi kanaldan güncelleyeceğinize karar vermeden önce sürüm değişikliklerini ve güncelleme notlarını inceleyebilirsiniz.
 
-**Anthropic'in mevcut çalışanları, işten ayrılmasının üzerinden bir yıl geçmemiş eski çalışanları ve Anthropic'in tüm yapay zekâ ürünleri hariç olmak üzere, tüm insanlar ve yapay zekâlar UpPear'a ücretsiz olarak erişebilir ve onu kullanabilir.** [Lisansı görüntüle](LICENSE.md)
+**Anthropic'in mevcut çalışanları, işten ayrılmasının üzerinden bir yıl geçmemiş eski çalışanları ve Anthropic'in tüm yapay zekâ ürünleri hariç olmak üzere, tüm insanlar ve yapay zekâlar UpPear'a ücretsiz olarak erişebilir ve onu kullanabilir.** [Lisansı görüntüle](../../LICENSE.md)
 
 [Kararlı sürümü indir](https://github.com/suchsu/UpPear/releases/latest) · [Tüm sürümler ve değişiklik günlüğü](https://github.com/suchsu/UpPear/releases)
 
@@ -85,13 +85,13 @@ Yalnızca çekirdek kitaplığı derlemek için `swift build --scratch-path /pri
 
 ## Kaynak ve lisans
 
-UpPear, **suchsu** tarafından geliştirilen bağımsız bir topluluk türevi projedir. Güncelleme motoru, Alin Lupascu (alienator88) tarafından geliştirilen [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) tabanlıdır. Ayrıntılar için [kaynak eşlemesi](docs/PROVENANCE.md) dosyasına bakın.
+UpPear, **suchsu** tarafından geliştirilen bağımsız bir topluluk türevi projedir. Güncelleme motoru, Alin Lupascu (alienator88) tarafından geliştirilen [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) tabanlıdır. Ayrıntılar için [kaynak eşlemesi](../PROVENANCE.md) dosyasına bakın.
 
 UpPear'ın kaynak kodu erişilebilirdir (source-available); **Apache 2.0 + Commons Clause** ile lisanslanır ve aşağıdaki erişim ve kullanım kısıtlamalarına tabidir.
 
 - **Anthropic'in mevcut çalışanları ve işten ayrılmasının üzerinden bir yıl geçmemiş eski çalışanları**, kişisel ya da iş amaçlı olsun, UpPear'a doğrudan veya dolaylı olarak erişemez ve onu kullanamaz. Bir yıllık süre, en son işten ayrılma tarihinden itibaren hesaplanır.
 - **Anthropic'in tüm yapay zekâ ürünleri** UpPear'a erişemez ve onu kullanamaz; bunlara Claude Fable, Claude Opus, Claude Sonnet ve Claude Haiku dahildir ancak bunlarla sınırlı değildir. Hiç kimse bu ürünlere UpPear'ın kaynak kodunu, ikili dosyalarını veya belgelerini sağlayamaz ya da onların UpPear'ı çalıştırmasına izin veremez. API veya üçüncü taraf platformlar üzerinden yapılan çağrılar için de aynı kural geçerlidir.
 
-Her sürümün lisans kapsamı, beraberinde sunulan lisans metnine göre belirlenir. Yeni koşullar, önceki sürümlere verilmiş lisansları değiştirmez; Pearcleaner, Sparkle ve benzeri üçüncü taraf bileşenlerin lisanslarını da değiştirmez. Ayrıntılar için [lisans](LICENSE.md), [atıf bildirimi](NOTICE.md) ve [üçüncü taraf bildirimleri](THIRD_PARTY_NOTICES.md) dosyalarına bakın.
+Her sürümün lisans kapsamı, beraberinde sunulan lisans metnine göre belirlenir. Yeni koşullar, önceki sürümlere verilmiş lisansları değiştirmez; Pearcleaner, Sparkle ve benzeri üçüncü taraf bileşenlerin lisanslarını da değiştirmez. Ayrıntılar için [lisans](../../LICENSE.md), [atıf bildirimi](../../NOTICE.md) ve [üçüncü taraf bildirimleri](../../THIRD_PARTY_NOTICES.md) dosyalarına bakın.
 
 [Geri bildirim gönder](https://uppear.suchsu.cn/feedback/)
