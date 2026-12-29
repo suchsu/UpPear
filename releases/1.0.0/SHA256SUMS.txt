@@ -1,2 +1,0 @@
-e6a9a40b78b2dea57bfc26a9da8eb5843fc3c773552cae29ebe759d3789925ee  UpPear-1.0.0-macOS-arm64.dmg
-d5b5808aa803adafdf3dcdf387606217724e5820fa2f37ffcd5e409acc1b0cc4  UpPear-1.0.0-source.zip
