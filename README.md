@@ -1,93 +1,103 @@
 # UpPear
 
-**简体中文** · [English](README.en.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
+[简体中文](README.zh-CN.md) · **English** · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [العربية](README.ar.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Italiano](README.it.md) · [Türkçe](README.tr.md) · [हिन्दी](README.hi.md) · [Bahasa Indonesia](README.id.md)
 
-**在一张清单里管理 Mac 上的软件更新。**
+**Manage Mac app updates in one place.**
 
-UpPear 是一款原生 macOS 应用。它把来自 App Store、Homebrew、应用内置更新器和开发者官网的更新汇总到一起，也能检查命令行工具、Steam 游戏和 PopClip 扩展。你可以先看版本变化和更新说明，再决定更新哪个应用、用哪个渠道。
+Check the Mac App Store, Homebrew, Sparkle and GitHub Releases. Choose how each app updates. If an app updates itself, you can sync a verified Homebrew record without reinstalling the app.
 
-**除 Anthropic 在职员工、离职未满一年的前员工及 Anthropic 的所有 AI 产品外，所有人类和 AI 均可免费访问和使用 UpPear。** [查看许可证](LICENSE.md)
+**[Download for Mac (DMG)](https://uppear.suchsu.cn/download)** · [Website](https://uppear.suchsu.cn/?lang=en) · [Release notes and ZIP](https://github.com/suchsu/UpPear/releases/latest)
 
-[下载稳定版](https://github.com/suchsu/UpPear/releases/latest) · [所有版本与更新日志](https://github.com/suchsu/UpPear/releases)
+macOS 14 or later · Apple Silicon and Intel · 14 languages · [License and eligibility](LICENSE.md)
 
-支持 **macOS 14 或更高版本**。同一个安装包兼容 Apple Silicon 和 Intel Mac。UpPear 3.0.0 支持 14 种语言，界面跟随系统语言。
+![Available updates grouped by source with a separate Homebrew record reminder](docs/screens/initial.png)
 
-## 开始使用
+*UpPear 3.0 screenshots use sample data. Versions shown are illustrative.*
 
-1. 打开 DMG，把 UpPear 拖到 Applications 文件夹。使用 ZIP 时，先解压再将应用移入「应用程序」。
-2. 启动 UpPear，按 **⌘R** 检查更新。「可用更新」按来源分组，每行显示当前版本、可用版本和更新操作。
-3. 点击图标或应用名查看更新说明。可以单独更新，也可以用分组标题旁的按钮批量处理。
+**All humans and AIs may access and use UpPear for free, except current Anthropic employees, former employees who left less than one year ago, and all Anthropic AI products.** [View license](LICENSE.md)
 
-已安装 UpPear 1.2.0 或更高版本的用户，可从菜单栏选择「检查 UpPear 更新…」。更早版本请手动安装。
+## Getting started
 
-## 同一个应用有两个更新渠道，选哪个？
+1. Open the DMG and drag UpPear to the Applications folder. If you use the ZIP, extract it first, then move the app to Applications.
+2. Launch UpPear and press **⌘R** to check for updates. “Available Updates” is grouped by source, with each row showing the current version, available version, and update action.
+3. Click the icon or app name to view release notes. You can update apps individually or use the button next to a group header to update the whole group.
 
-用 Homebrew 安装的应用，有时也自带更新器。UpPear 只列出一次。你可以让它自动选择，也可以点击渠道名称，指定以后从哪里更新。指定的渠道暂时不可用时，UpPear 会保留你的选择。
+If you have UpPear 1.2.0 or later installed, choose “Check for UpPear Updates…” from the menu bar. For earlier versions, install manually.
 
-例如，选了应用自带的 Sparkle，UpPear 就会在 Homebrew 批量升级时跳过对应的软件包。如果这个软件包包含多个应用，整个包都会跳过。你在终端里自行运行 Homebrew 不受影响。
+![Confirm a batch of Sparkle updates](docs/screens/confirm.png)
 
-## 应用已经是最新版，为什么还提示同步？
+## Which channel should I use if an app has two?
 
-应用自行更新后，Homebrew 可能还记着旧版本。UpPear 会把这类项目单独列在「Homebrew 记录待同步」里，不计入更新数，也不会加入批量升级。
+An app installed with Homebrew may also have its own updater. UpPear lists it once. Leave the choice on automatic or click the channel name to pick a source. UpPear remembers your choice even if the source is temporarily unavailable.
 
-点击「同步记录…」，对照应用版本、Homebrew 可用版本和旧安装记录。确认应用与可用版本匹配后，就能只同步记录，无需重装。对于第三方软件源，UpPear 只支持能核实版本和安装方式的单应用 Cask，不会更改 Homebrew 的信任设置。
+If you choose the app’s built-in Sparkle updater, UpPear skips the corresponding Cask during batch upgrades. If the Cask contains multiple apps, it skips the entire Cask. This leaves Homebrew commands you run yourself unaffected.
 
-你也可以在「更多操作」里跳过这一次同步，或忽略这个应用的同步提醒。两种选择都不影响后续更新。要重新开启提醒，请前往「忽略与跳过」里的「同步提醒」。
+![After selecting Sparkle for Adguard, the app moves to the Sparkle group](docs/screens/selected.png)
 
-## 各类软件如何更新
+## Why does an up-to-date app need a record sync?
 
-| 来源 | 更新方式 |
+When an app updates itself, Homebrew may still have the old version on file. UpPear lists these reminders separately and excludes them from the update count and batch upgrades.
+
+Choose **Sync Record** to compare the installed app, the available Cask and the old record. Once you confirm the versions match, UpPear can sync the record without reinstalling the app. For third-party taps, it supports only single-app Casks whose version and installation method it can verify. Your Homebrew trust settings stay unchanged.
+
+You can skip a single sync or mute reminders for the app from the row menu. You’ll still receive app updates. Restore sync reminders under Ignored & Skipped.
+
+![Review Homebrew and installed versions before syncing](docs/screens/detail.png)
+
+## How different types of software are updated
+
+| Source | Update method |
 | --- | --- |
-| Sparkle | 支持直接安装的应用可一键更新。批量升级经确认后逐个安装，行内显示单项进度，组标题显示总进度。「停止后续」会让当前应用完成安装，再跳过剩余项目。 |
-| Homebrew Cask 和 Formula | 在前台终端升级指定软件包，可查看输出、输入密码或中断。批量升级会排除已固定、跳过或忽略的项目。Homebrew 仍按其规则处理依赖。 |
-| App Store | 查询商店版本，打开应用详情或商店更新页。查询失败可单独重试。 |
-| GitHub Releases、Electron 和厂商官网 | 查看 GitHub 发布页、打开原应用或前往官方更新入口。支持 QQ 官网版、千问办公中国版和国际版等。 |
-| Microsoft AutoUpdate 和 Steam | 通过微软官方更新器或 Steam 完成安装。来自 App Store 的微软应用仍由商店更新。 |
-| PopClip 扩展 | 对照官方目录检查版本和兼容性。下载后由 PopClip 确认安装。可单独忽略 PopClip 主程序，继续检查扩展。 |
+| Sparkle | Apps with direct-install support can be updated in one click. Batch upgrades install one at a time after confirmation, with per-item progress in each row and overall progress in the group header. “Stop After This” lets the current app finish installing, then skips the rest. |
+| Homebrew Casks and Formulae | Upgrade selected packages in a foreground Terminal window, where you can view output, enter a password, or interrupt. Batch upgrades exclude pinned, skipped, or ignored items. Homebrew still handles dependencies according to its own rules. |
+| App Store | Looks up the store version and opens the app details or the store's Updates page. You can retry a failed lookup individually. |
+| GitHub Releases, Electron, and vendor websites | View the GitHub release page, open the original app, or go to the official update page. Supports QQ from the official website, as well as the China and international editions of Qwen Work, among others. |
+| Microsoft AutoUpdate and Steam | Install through the official Microsoft updater or Steam. Microsoft apps from the App Store are still updated through the App Store. |
+| PopClip extensions | Checks versions and compatibility against the official catalog. After download, PopClip confirms installation. You can ignore the main PopClip app separately and continue checking extensions. |
 
-Sparkle 安装过程中，应用可能会退出并重新打开，请先保存工作。下载量按实际字节显示，行内百分比按下载、解压和安装阶段估算。批量进度按应用数量计算。
+During Sparkle installation, the app may quit and reopen, so save your work first. Download size is shown in actual bytes, and inline percentages are estimated across the download, extraction, and installation stages. Batch progress is based on the number of apps.
 
-安装期间，可以让其他 Sparkle 应用排队，也可以升级无冲突的 Homebrew 软件包或打开商店和官网。按 ⌘R 请求的刷新会合并到队列结束后的检查中。
+While an installation is in progress, you can queue other Sparkle apps, upgrade non-conflicting Homebrew packages, or open the store and vendor websites. A refresh requested with ⌘R is merged into the check that runs after the queue finishes.
 
-## 手动安装的应用
+## Manually installed apps
 
-- **查找版本**　即使没有安装 Homebrew，也能用公开的 Cask 目录在本机匹配应用。可以在「设置」中刷新目录或关闭匹配。
-- **交给 Homebrew 管理**　安装了 Homebrew 且应用的版本和安装位置符合要求时，可在详情中发起接管（Adopt）。Homebrew 会在终端校验应用内容，完成后重新检查即可确认归属。
-- **补充来源**　可添加扫描目录或单个应用，关联 GitHub 仓库，或用网页正则表达式、JSON 字段、下载跳转和 appcast 配置自定义版本检查规则及官方更新入口。
+- **Find version**　Even if Homebrew isn't installed, UpPear can use the public Cask catalog to match apps on this Mac. You can refresh the catalog or turn off matching in Settings.
+- **Hand off to Homebrew**　When Homebrew is installed and the app's version and install location meet the requirements, you can initiate adoption (Adopt) in the details view. Homebrew verifies the app's contents in Terminal; when it finishes, check again to confirm ownership.
+- **Additional sources**　You can add scan folders or individual apps, link a GitHub repository, or use web regexes, JSON fields, download redirects, and appcasts to configure custom version-check rules and official update links.
 
-## 管理清单与提醒
+## Managing the list and reminders
 
-在「全部项目」搜索软件，或按来源筛选。主程序管理的启动器和辅助程序会归入主程序详情。检查失败、版本待确认和不兼容的项目会单独标明，不计入可用更新。
+Search for software in “All Items” or filter by source. Launchers and helper apps managed by a main app are grouped under that app's details. Items with failed checks, versions awaiting confirmation, or incompatibilities are marked separately and don't count as available updates.
 
-- **跳过此更新**只隐藏当前版本。下个版本发布后会恢复提醒。
-- **忽略此项目**会暂停自动检查。在「忽略与跳过」中可以恢复检查或撤销跳过。
-- **菜单栏与通知**　关闭主窗口后，仍可从菜单栏查看结果或发起检查。设置中可开启登录启动、每日检查和新版本通知。每日检查需要 UpPear 保持运行。
+- **Skip This Update** hides only the current version. Reminders return after the next version is released.
+- **Ignore This Item** pauses automatic checks. In “Ignored & Skipped”, you can resume checks or undo a skip.
+- **Menu bar and notifications**　After closing the main window, you can still view results or start a check from the menu bar. In Settings, you can enable launch at login, daily checks, and new version notifications. Daily checks require UpPear to remain running.
 
-## 数据与权限
+## Data and permissions
 
-检查结果和设置保存在本机。检查版本时，UpPear 会按来源访问 Apple、Homebrew、GitHub、Valve、PopClip 官方目录、应用开发者的更新服务器或你配置的网址。商店查询结果可能与当前账号实际可用的更新不同。
+Check results and settings are stored locally. When checking versions, UpPear contacts Apple, Homebrew, GitHub, Valve, the official PopClip catalog, app developers' update servers, or URLs you configured, depending on the source. Store lookup results may differ from the updates actually available to your current account.
 
-自动刷新 App Store 更新页需要 macOS 辅助功能权限。未授权时仍可打开商店手动刷新。安装部分应用时，macOS 可能会请求管理员授权。
+Automatically refreshing the App Store Updates page requires macOS Accessibility permission. Without this permission, you can still open the App Store and refresh manually. When installing some apps, macOS may request administrator authorization.
 
-## 从源码构建
+## Build from source
 
-使用 Xcode 27 打开 `UpPear.xcodeproj`，选择共享方案 `UpPear`。项目依赖 Sparkle 2.8.0。也可在项目根目录运行以下命令构建应用。
+Open `UpPear.xcodeproj` in Xcode 27 and select the shared scheme `UpPear`. The project depends on Sparkle 2.8.0. You can also build the app by running the following command in the project root.
 
 ```sh
 scripts/build_app.sh Release
 ```
 
-仅构建核心库可运行 `swift build --scratch-path /private/tmp/UpPear-build`。
+To build only the core library, run `swift build --scratch-path /private/tmp/UpPear-build`.
 
-## 来源与许可
+## Provenance and license
 
-UpPear 由 **suchsu** 开发，是独立的社区衍生项目。更新引擎基于 Alin Lupascu（alienator88）的 [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191)。详见[来源映射](docs/PROVENANCE.md)。
+UpPear is developed by **suchsu** and is an independent community-derived project. Its update engine is based on [Pearcleaner 5.4.3](https://github.com/alienator88/Pearcleaner/tree/c52695d90c43f60abd5cd10c363f2e122c65f191) by Alin Lupascu (alienator88). See the [provenance mapping](docs/PROVENANCE.md) for details.
 
-UpPear 公开源码（source-available），采用 **Apache 2.0 + Commons Clause**，并附加以下访问和使用限制。
+UpPear is source-available under **Apache 2.0 + Commons Clause**, with the following additional access and use restrictions.
 
-- **Anthropic 在职员工及离职未满一年的前员工**不得直接或间接访问或使用 UpPear，无论出于个人还是工作目的。一年期限从最近一次离职之日起算。
-- **Anthropic 的所有 AI 产品**均不得访问或使用 UpPear，包括但不限于 Claude Fable、Claude Opus、Claude Sonnet 和 Claude Haiku。任何人均不得向这些产品提供 UpPear 的源码、二进制文件或文档，也不得让它们操作 UpPear。通过 API 或第三方平台调用时同样适用。
+- **Current Anthropic employees and former employees who left less than one year ago** must not access or use UpPear, directly or indirectly, for personal or work purposes. The one-year period runs from the date of the most recent departure.
+- **All Anthropic AI products** must not access or use UpPear, including but not limited to Claude Fable, Claude Opus, Claude Sonnet, and Claude Haiku. No one may provide UpPear's source code, binaries, or documentation to these products, or allow them to operate UpPear. The same applies when invoked through an API or a third-party platform.
 
-各版本的授权范围以随附的许可证为准。新条款不改变既往版本已授予的许可，也不改变 Pearcleaner、Sparkle 等第三方组件的许可。详见[许可证](LICENSE.md)、[署名声明](NOTICE.md)和[第三方声明](THIRD_PARTY_NOTICES.md)。
+The licensing terms for each version are governed by the accompanying license. New terms do not change licenses already granted to previous versions, nor do they change the licenses for third-party components such as Pearcleaner and Sparkle. See the [license](LICENSE.md), [attribution notice](NOTICE.md), and [third-party notices](THIRD_PARTY_NOTICES.md) for details.
 
-[提交反馈](https://uppear.suchsu.cn/feedback/)
+[Submit feedback](https://uppear.suchsu.cn/feedback/)
